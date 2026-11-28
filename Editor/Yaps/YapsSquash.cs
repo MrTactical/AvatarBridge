@@ -605,9 +605,16 @@ namespace AvatarBridge
             var jelly = PartsOf(root, out _);
             Measured = (root, jelly);
             var jellyOwn = new Dictionary<SkinnedMeshRenderer, Texture2D>();
-            if (jelly != null)
-                foreach (var kv in jelly.shares)
-                    if (JellyMoves(kv.Key.sharedMesh, -1, kv.Value)) jellyOwn[kv.Key] = JellyOwn(kv.Value, folder, $"{root.name} {kv.Key.name} jelly parts.asset");
+            // Each texture written alone cost 190 ms on a large project, about 10 s an avatar.
+            YapsNativeBuilder.EnsureFolderPublic(folder);
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                if (jelly != null)
+                    foreach (var kv in jelly.shares)
+                        if (JellyMoves(kv.Key.sharedMesh, -1, kv.Value)) jellyOwn[kv.Key] = JellyOwn(kv.Value, folder, $"{root.name} {kv.Key.name} jelly parts.asset");
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             if (parts.Count == 0 && jellyOwn.Count == 0) return string.Join("; ", log);
             Lap("Measure");
             if (MeasuredForTest != null) return string.Join("; ", log);
@@ -648,8 +655,15 @@ namespace AvatarBridge
             var bodySkin = regions != null ? skins.First(s => s.smr == regions.body) : named;
             Lap("Arms");
             Step("Finding what each material moves", 0.25f);
-            var shared = Shares(skins, bodySkin, root.name, folder, jellyOwn.ContainsKey);
-            var swings = Swings(shared, skins, bodySkin, parts, root.name, folder, log);
+            List<(SkinnedMeshRenderer smr, Texture2D own, Vector4[] shares)> shared;
+            Dictionary<SkinnedMeshRenderer, Texture2D> swings;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                shared = Shares(skins, bodySkin, root.name, folder, jellyOwn.ContainsKey);
+                swings = Swings(shared, skins, bodySkin, parts, root.name, folder, log);
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             Lap("Shares");
             // The jelly's On follows every build and re-patches each copy to the roles it reads with
             // every part on; patched to those here, the squash's own compile is the only one.

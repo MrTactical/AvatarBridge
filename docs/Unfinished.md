@@ -710,8 +710,12 @@ Open:
   was keyed on the assembly's build id, which changes on every update and every recompile, so the
   first squash after one redid every edit. It is now keyed on the text of the two files that hold
   the edits. Measured on Adrina, 20 copies: first build with the new key Prewrite 5.8 s (15 edited,
-  25 remembered); after a forced recompile 1.4 s, all 40 remembered. Left as it was, and scaling with the mesh: Measure 7 s and Shares 9 s here, 6 and 9 s
-  on the tester's; the jelly 20-30 s for four parts (5 s each); FollowSwaps 2-9 s. Not looked into.
+  25 remembered); after a forced recompile 1.4 s, all 40 remembered. **Measure and Shares cut the
+  same day:** 9.7 s of their 15.5 s on Adrina was 51 textures written one at a time (190 ms each);
+  written in two batches they took 0.6 s, and Add went from 20.2 s to 11.0-14.3 s with a digest
+  identical line for line. Left: the jelly's parts 3.5 s (`PartsOf`, compute), and the jelly's On,
+  18-24 s for four parts (Core 1.6 s, Collide 1.2 s, a SaveAssets 0.8 s each); its asset helper
+  loads what it just created, so batching it is not the same one-line change.
   **Progress bar DONE 2026-11-28:** the squash card's Build shows one through each step. Not seen on
   screen yet (batch runs draw no bar).
 
