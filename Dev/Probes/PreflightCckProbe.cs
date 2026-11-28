@@ -7,7 +7,7 @@
 // cube's by neither, and the made texture's priority by both. Two more need the CCK's walk: one
 // material on a particle system first and a cube after (reached from the particles, so neither
 // asks), and a prefab in that folder drawing a non-streaming texture, reached only through a
-// constraint's source (both ask). Then the Toolkit's route on the same
+// constraint's source (both ask, or neither past a constraint with no sources). Then the Toolkit's route on the same
 // avatar: each CCK error once, none of the shared rules, and the validation's time in the log.
 //
 // -executeMethod AvatarBridge.Regression.PreflightCckProbe.Run -pfPrefab <prefab>
@@ -133,7 +133,9 @@ namespace AvatarBridge.Regression
             Debug.Log($"[PreflightCck] {(typeof(CVRAvatar).Assembly.GetType("ABI.CCK.Scripts.CVRCommon") == typeof(ABI.CCK.Scripts.CVRCommon) ? "ok   " : "WRONG")} the CCK's version checks resolve by name");
 
             report = new BridgeReport();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             UploadPreflight.Run(report, avatar);
+            Debug.Log($"[PreflightCck] the shared rules took {clock.ElapsedMilliseconds} ms");
             pending = Validator.Validate(info);
             EditorApplication.update += Wait;
         }
@@ -173,8 +175,10 @@ namespace AvatarBridge.Regression
             Check(ourStreaming == null || !ourStreaming.Detail.Contains(hidden), $"the preflight skips the EditorOnly cube's {hidden}");
             Check(streaming == null || streaming.RootObjects.All(o => o.name != shared), $"the CCK reaches the shared {shared} from the particles");
             Check(ourStreaming == null || !ourStreaming.Detail.Contains(shared), $"the preflight reaches the shared {shared} from the particles");
-            Check(streaming != null && streaming.RootObjects.Any(o => o.name == inside), $"the CCK asks the prefab's {inside} to stream");
-            Check(ourStreaming != null && ourStreaming.Detail.Contains(inside), $"the preflight asks the prefab's {inside} to stream");
+            // The CCK reads no constraint after one with no sources, so on some avatars it never gets there.
+            bool cckInside = streaming != null && streaming.RootObjects.Any(o => o.name == inside);
+            bool ourInside = ourStreaming != null && ourStreaming.Detail.Contains(inside);
+            Check(cckInside == ourInside, $"the prefab's {inside}: the CCK {(cckInside ? "asks" : "does not ask")} it to stream, the preflight {(ourInside ? "asks" : "does not")}");
             var priority = errors.FirstOrDefault(r => r.Message.StartsWith(Message("REQUIRES_ZERO_PRIORITY_STREAMING_MIPMAPS"))) as DetailedValidationResult;
             var ourPriority = said.FirstOrDefault(e => e.Subject.Contains("priority other than 0"));
             Check(priority != null && priority.RootObjects.Any(o => o.name == ranked), $"the CCK asks {ranked}, not streaming, for priority 0");

@@ -646,7 +646,8 @@ hitches past the 0.1 s stale limit reset the mass.
 **Toolkit card (2026-11-28 night).** With CCK 4 the **Check before upload** card runs the CCK's own
 `Validator.Validate` by reflection (`UploadPreflight.RunWithCck`), polled across editor updates
 behind a "The CCK's own check is running" row, and lists its errors in the CCK's words; warnings are
-counted in one row. On Ampwave the validation took 31 ms. Not yet timed on a heavy avatar.
+counted in one row. Timed 2026-11-28: 32-471 ms on Ampwave, 115-180 ms on Abbess, 40-46 ms on Adrina
+(384k triangles), so the waiting row shows for a moment at most.
 
 **Report and older CCKs (2026-11-28 afternoon).** The report is written mid-convert and cannot
 wait on the CCK, so its shared rules now walk what `ValidationPipeline` walks, in its order
@@ -655,8 +656,12 @@ ScriptableObject's references; every component of a prefab anything points at; c
 as before; the MagicaCloth types it skips. The streaming rules replay the CCK's texture step in that
 order, so a material a particle system reaches first is the particle's. `PreflightCckProbe` gained
 both cases (a material on particles and then a cube, a prefab reached only through a constraint's
-source) and passes; the old check fails exactly those two (`WRONG the preflight reaches the shared
-Left_Tex from the particles`, `WRONG the preflight asks the prefab's Right_Tex to stream`).
+source) and passes on Ampwave, Abbess and Adrina; the old check fails exactly those two (`WRONG the preflight reaches the shared
+Left_Tex from the particles`, `WRONG the preflight asks the prefab's Right_Tex to stream`). The same runs
+found a third: the CCK stops reading a type once one of its objects has no reference field, so a
+constraint with no sources hides every later constraint's (Adrina and Abbess never reach the probe's
+prefab). The walk mirrors it, per walk where the CCK's list lasts the editor session. The shared rules
+take 0.4-1.9 s on these avatars.
 
 ### 16. Tester reports on the rc builds, 2026-10-22. SHIPPED in 5.0.0; one report waits on the tester
 

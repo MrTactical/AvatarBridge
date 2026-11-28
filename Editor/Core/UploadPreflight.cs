@@ -276,18 +276,26 @@ namespace AvatarBridge
                 foreach (var child in top.GetComponentsInChildren<Component>(true))
                     if (child != null && !seen.Contains(child)) pending.Enqueue((from ?? child, child));
             }
+            // The CCK stops reading a type once one of its objects had no reference field to read:
+            // a constraint with no sources hides every later constraint's. Its list lasts the
+            // editor session; this one lasts the walk, so a report reads the same each time.
+            var empty = new HashSet<System.Type>();
             void Fields(Component from, Object of, bool component)
             {
+                if (empty.Contains(of.GetType())) return;
+                bool any = false;
                 var it = new SerializedObject(of).GetIterator();
                 while (it.NextVisible(true))
                 {
                     if (it.propertyType != SerializedPropertyType.ObjectReference) continue;
+                    any = true;
                     var value = it.objectReferenceValue;
                     if (value == null || seen.Contains(value)) continue;
                     if (component && value is GameObject go && !go.scene.IsValid()) Prefab(from, go.transform.root);
                     else if (component && value is Component held && !held.gameObject.scene.IsValid()) Prefab(from, held.transform.root);
                     else pending.Enqueue((from, value));
                 }
+                if (!any) empty.Add(of.GetType());
             }
             while (pending.Count > 0)
             {
