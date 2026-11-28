@@ -641,29 +641,22 @@ give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The ga
 (frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
 hitches past the 0.1 s stale limit reset the mass.
 
-### 63. The upload check and the CCK still differ in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same night for the Toolkit card; the report's Upload entries still differ
+### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
-**Fixed 2026-11-28 (Joe: "Item 63 upload check").** With CCK 4 the Toolkit's **Check before
-upload** card runs the CCK's own `Validator.Validate` by reflection (`UploadPreflight.RunWithCck`),
-polled across editor updates behind a "The CCK's own check is running" row, and lists its errors in
-the CCK's words; warnings are counted in one row. Older CCKs and the conversion report keep the rules
-below (the report is written synchronously mid-convert, so it cannot wait on the CCK).
-`Dev/Probes/PreflightCckProbe` passes: on Ampwave the validation took 31 ms, its 3 errors show once
-each, the 3 matching refusals agree, and the waiting row goes. Not yet timed on a heavy avatar.
+**Toolkit card (2026-11-28 night).** With CCK 4 the **Check before upload** card runs the CCK's own
+`Validator.Validate` by reflection (`UploadPreflight.RunWithCck`), polled across editor updates
+behind a "The CCK's own check is running" row, and lists its errors in the CCK's words; warnings are
+counted in one row. On Ampwave the validation took 31 ms. Not yet timed on a heavy avatar.
 
-Both are stated in the README's upload entry, so the CCK's panel has the last word.
-- The CCK reads each material once, from the first component its queue reaches
-  (`ValidationPipeline.ExecuteAsync`, `VisitedAssets`), and asks for streaming only when that is a
-  mesh renderer. The check counts a material any mesh reaches as a mesh's: stricter, and the advice
-  then costs a CCK warning at most.
-- The CCK also crawls a ScriptableObject's references, and every component of a prefab that any
-  component points at. The check reads each component's direct references, plus animation keys and
-  both clip sets of the overrides. A material or sound reached the CCK's other ways can be refused
-  there and passed here.
-
-Fix idea: with CCK 4 present, run the CCK's own `Validator.Validate` (PreflightCckProbe does, async
-across editor updates) and keep this check for older CCKs and for the rules the panel never shows.
-Measure its time on a big avatar first.
+**Report and older CCKs (2026-11-28 afternoon).** The report is written mid-convert and cannot
+wait on the CCK, so its shared rules now walk what `ValidationPipeline` walks, in its order
+(`UploadPreflight.Crawl`): each object once, from the component that reached it first; a
+ScriptableObject's references; every component of a prefab anything points at; clips and their keys
+as before; the MagicaCloth types it skips. The streaming rules replay the CCK's texture step in that
+order, so a material a particle system reaches first is the particle's. `PreflightCckProbe` gained
+both cases (a material on particles and then a cube, a prefab reached only through a constraint's
+source) and passes; the old check fails exactly those two (`WRONG the preflight reaches the shared
+Left_Tex from the particles`, `WRONG the preflight asks the prefab's Right_Tex to stream`).
 
 ### 16. Tester reports on the rc builds, 2026-10-22. SHIPPED in 5.0.0; one report waits on the tester
 
@@ -706,9 +699,16 @@ Open:
 - **Editor memory grew several GB across conversions.** The new Diagnostics lines answer whether a
   step leaks; read them from the tester's next runs before guessing.
 - **The soft body step is slow on a 287k-triangle avatar:** 65.6 s warm, 129 s cold, against
-  19-23 s on the others (11-16 and 11-17 runs). Cold is shader compiles (13 files imported, Slots
-  37 s). Warm, Prewrite alone is 19 s for 48 copies against 1.3 s for 18, so it grows far faster
-  than the copy count: find the repeated work. The tester also asked for a progress bar on Add.
+  19-23 s on the others (11-16 and 11-17 runs). **Prewrite FIXED 2026-11-28.** It was never the copy
+  count: the tester's slow "warm" runs (19 and 25 s) imported nothing and edited text for 13 and 24
+  patches, while their quick ones (1.4 s, same 48 copies) took all 48 from the patch memo. The memo
+  was keyed on the assembly's build id, which changes on every update and every recompile, so the
+  first squash after one redid every edit. It is now keyed on the text of the two files that hold
+  the edits. Measured on Adrina, 20 copies: first build with the new key Prewrite 5.8 s (15 edited,
+  25 remembered); after a forced recompile 1.4 s, all 40 remembered. Left as it was, and scaling with the mesh: Measure 7 s and Shares 9 s here, 6 and 9 s
+  on the tester's; the jelly 20-30 s for four parts (5 s each); FollowSwaps 2-9 s. Not looked into.
+  **Progress bar DONE 2026-11-28:** the squash card's Build shows one through each step. Not seen on
+  screen yet (batch runs draw no bar).
 
 ### Joe's own
 

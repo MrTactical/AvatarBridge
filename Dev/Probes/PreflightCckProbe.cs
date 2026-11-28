@@ -4,7 +4,10 @@
 // cube tagged EditorOnly drawing a fourth that does not, and a cube drawing a texture made here at
 // streaming priority 5, not streaming, each from a material in Assets/__Preflight (cleared from
 // outside after). The cube's texture must be refused by both, the particles' and the EditorOnly
-// cube's by neither, and the made texture's priority by both. Then the Toolkit's route on the same
+// cube's by neither, and the made texture's priority by both. Two more need the CCK's walk: one
+// material on a particle system first and a cube after (reached from the particles, so neither
+// asks), and a prefab in that folder drawing a non-streaming texture, reached only through a
+// constraint's source (both ask). Then the Toolkit's route on the same
 // avatar: each CCK error once, none of the shared rules, and the validation's time in the log.
 //
 // -executeMethod AvatarBridge.Regression.PreflightCckProbe.Run -pfPrefab <prefab>
@@ -41,7 +44,7 @@ namespace AvatarBridge.Regression
         static Task<ValidationPipelineResult> pending;
         static BridgeReport report;
         static CVRAvatar target;
-        static string streams, still, onMesh, hidden, ranked;
+        static string streams, still, onMesh, hidden, ranked, shared, inside;
 
         public static void Run()
         {
@@ -59,8 +62,8 @@ namespace AvatarBridge.Regression
                 .Where(x => x.importer != null && x.importer.mipmapEnabled && !x.importer.isReadable && x.importer.maxTextureSize <= 8192
                             && x.importer.textureShape == TextureImporterShape.Texture2D && x.importer.streamingMipmapsPriority == 0).ToList();
             var on = spare.Where(x => x.importer.streamingMipmaps).Select(x => x.path).FirstOrDefault();
-            var off = spare.Where(x => !x.importer.streamingMipmaps).Select(x => x.path).Take(3).ToList();
-            if (on == null || off.Count < 3) { Debug.Log("[PreflightCck] FAIL: no spare textures to test with"); EditorApplication.Exit(2); return; }
+            var off = spare.Where(x => !x.importer.streamingMipmaps).Select(x => x.path).Take(5).ToList();
+            if (on == null || off.Count < 5) { Debug.Log("[PreflightCck] FAIL: no spare textures to test with"); EditorApplication.Exit(2); return; }
 
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "__Preflight");
             Material Mat(string path, string name)
@@ -101,6 +104,24 @@ namespace AvatarBridge.Regression
             so.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
             Cube("Preflight cube priority 5").GetComponent<Renderer>().sharedMaterial = Mat($"{Folder}/Preflight priority 5.asset", "Preflight cube priority 5");
+            // Shared, the particles first: the CCK reaches the material from them alone.
+            var sharedMat = Mat(off[3], "Preflight shared particles first");
+            var sharedPs = new GameObject("Preflight shared particles");
+            sharedPs.transform.SetParent(avatar.transform, false);
+            sharedPs.AddComponent<ParticleSystem>();
+            sharedPs.GetComponent<ParticleSystemRenderer>().sharedMaterial = sharedMat;
+            Cube("Preflight shared cube").GetComponent<Renderer>().sharedMaterial = sharedMat;
+            // A prefab asset nothing on the avatar draws, reached through a constraint's source.
+            var inPrefab = Cube("Preflight prefab cube");
+            inPrefab.transform.SetParent(null, false);
+            inPrefab.GetComponent<Renderer>().sharedMaterial = Mat(off[4], "Preflight prefab cube");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(inPrefab, $"{Folder}/Preflight prefab.prefab");
+            UnityEngine.Object.DestroyImmediate(inPrefab);
+            var holder = new GameObject("Preflight constraint");
+            holder.transform.SetParent(avatar.transform, false);
+            holder.AddComponent<UnityEngine.Animations.ParentConstraint>().AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = prefab.transform, weight = 1 });
+            shared = AssetDatabase.LoadAssetAtPath<Texture2D>(off[3]).name;
+            inside = AssetDatabase.LoadAssetAtPath<Texture2D>(off[4]).name;
             streams = AssetDatabase.LoadAssetAtPath<Texture2D>(on).name;
             still = AssetDatabase.LoadAssetAtPath<Texture2D>(off[0]).name;
             onMesh = AssetDatabase.LoadAssetAtPath<Texture2D>(off[1]).name;
@@ -150,6 +171,10 @@ namespace AvatarBridge.Regression
             Check(ourStreaming == null || (!ourStreaming.Detail.Contains(streams) && !ourStreaming.Detail.Contains(still)), "the preflight names no particle texture");
             Check(streaming == null || streaming.RootObjects.All(o => o.name != hidden), $"the CCK skips the EditorOnly cube's {hidden}");
             Check(ourStreaming == null || !ourStreaming.Detail.Contains(hidden), $"the preflight skips the EditorOnly cube's {hidden}");
+            Check(streaming == null || streaming.RootObjects.All(o => o.name != shared), $"the CCK reaches the shared {shared} from the particles");
+            Check(ourStreaming == null || !ourStreaming.Detail.Contains(shared), $"the preflight reaches the shared {shared} from the particles");
+            Check(streaming != null && streaming.RootObjects.Any(o => o.name == inside), $"the CCK asks the prefab's {inside} to stream");
+            Check(ourStreaming != null && ourStreaming.Detail.Contains(inside), $"the preflight asks the prefab's {inside} to stream");
             var priority = errors.FirstOrDefault(r => r.Message.StartsWith(Message("REQUIRES_ZERO_PRIORITY_STREAMING_MIPMAPS"))) as DetailedValidationResult;
             var ourPriority = said.FirstOrDefault(e => e.Subject.Contains("priority other than 0"));
             Check(priority != null && priority.RootObjects.Any(o => o.name == ranked), $"the CCK asks {ranked}, not streaming, for priority 0");

@@ -2,7 +2,7 @@
 // validation rules fails; these are its avatar rules, each gathering what its pipeline gathers.
 // Plus one the panel never checks: the upload saves a prefab, so references to unsaved
 // non-avatar objects arrive as nothing. With CCK 4 the Toolkit runs the CCK's own validation in
-// place of the shared rules, which still differ from it in what they reach.
+// place of the shared rules; the report cannot wait for it, so they walk what it walks.
 #if CVR_CCK_EXISTS
 using System.Collections;
 using System.Collections.Generic;
@@ -26,7 +26,7 @@ namespace AvatarBridge
             var root = avatar.gameObject;
             int before = report.Entries.Count;
             var refs = References(root).ToList();
-            Shared(report, root, refs);
+            Shared(report, root);
             Own(report, root, refs);
             if (report.Entries.Count == before)
                 report.Converted(Category, "Nothing the CCK's upload check refuses",
@@ -77,7 +77,7 @@ namespace AvatarBridge
                 {
                     Debug.LogWarning("[AvatarBridge] The CCK's validation failed, the Toolkit's own rules ran instead: " + e.Message);
                     found = new BridgeReport { Quiet = report.Quiet };
-                    if (avatar != null) Shared(found, avatar.gameObject, References(avatar.gameObject).ToList());
+                    if (avatar != null) Shared(found, avatar.gameObject);
                 }
                 // In the log, never the report, as the conversion's step times are.
                 Debug.Log($"[AvatarBridge] The CCK's validation took {clock.ElapsedMilliseconds} ms");
@@ -126,7 +126,7 @@ namespace AvatarBridge
         }
 
         // The rules the CCK runs too.
-        static void Shared(BridgeReport report, GameObject root, List<(Component on, string name, Object value)> refs)
+        static void Shared(BridgeReport report, GameObject root)
         {
             var missing = root.GetComponentsInChildren<Transform>(true)
                 .Where(t => Counted(t) && GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject) > 0)
@@ -148,38 +148,55 @@ namespace AvatarBridge
                 report.Warning(Category, $"The CCK will not upload this: it does not build for {EditorUserBuildSettings.activeBuildTarget}",
                     $"Switch the build target to {string.Join(" or ", (common.GetField("SupportedBuildTargets")?.GetValue(null) as System.Collections.IEnumerable)?.Cast<object>() ?? new object[0])} in Build Settings. " + FixInPanel);
 
-            var reached = refs.Select(r => (r.on, r.value)).Concat(Keys(root)).ToList();
+            var reached = Crawl(root);
             var uses = reached.Where(r => r.value is Material).Select(r => (r.on, material: (Material) r.value))
-                .Where(u => u.material.shader != null).Distinct().ToList();
+                .Where(u => u.material.shader != null).ToList();
 
             Refuse(report, uses.Where(u => u.material.shader.name == "Hidden/InternalErrorShader").Select(u => u.material.name),
                 "material draws", "materials draw", "with Unity's error shader",
                 "Its shader is missing or failed to compile. Install the shader, or pick another.");
 
-            // The CCK walks each material once, from the first component that reaches it, and asks
-            // for streaming only when that is a mesh renderer: a particle or trail renderer's
-            // textures may not stream. Counted as a mesh's if any mesh reaches it, stricter than the
-            // CCK for a material a mesh shares with a particle effect, where the advice costs a warning.
-            var textures = uses.Where(u => Editable(AssetDatabase.GetAssetPath(u.material)))
-                .SelectMany(u => ShaderTextures(u.material).Select(t => (t, mesh: u.on is MeshRenderer || u.on is SkinnedMeshRenderer)))
-                .Where(x => Editable(AssetDatabase.GetAssetPath(x.t)))
-                .GroupBy(x => x.t).Select(g => (texture: g.Key, mesh: g.Any(x => x.mesh))).ToList();
-            Refuse(report, textures.Where(x => x.texture.width > 8192 || x.texture.height > 8192).Select(x => x.texture.name),
+            // Each material once, from the first component that reached it, in the CCK's order: it
+            // asks for streaming only when that is a mesh renderer, and a texture a particle or trail
+            // material streams is let off unless a mesh reached it first.
+            var textures = new List<Texture2D>();
+            var stream = new List<Texture2D>();
+            var priority = new List<Texture2D>();
+            var unstream = new HashSet<Texture2D>();
+            foreach (var u in uses.Where(u => Editable(AssetDatabase.GetAssetPath(u.material))))
+            {
+                bool mesh = u.on is MeshRenderer || u.on is SkinnedMeshRenderer;
+                foreach (var t in ShaderTextures(u.material).Distinct().Where(t => Editable(AssetDatabase.GetAssetPath(t))))
+                {
+                    textures.Add(t);
+                    if (mesh && !unstream.Contains(t))
+                    {
+                        if (!t.streamingMipmaps) stream.Add(t);
+                        if (t.streamingMipmapsPriority != 0) priority.Add(t);
+                    }
+                    else if (!mesh && t.streamingMipmaps)
+                    {
+                        unstream.Add(t);
+                        stream.Remove(t);
+                    }
+                }
+            }
+            Refuse(report, textures.Where(t => t.width > 8192 || t.height > 8192).Select(t => t.name),
                 "texture is", "textures are", "larger than 8192",
                 "ChilloutVR loads 8192 at most. Set Max Size to 8192 or lower in the import settings. " + FixInPanel);
-            Refuse(report, textures.Where(x => x.mesh && !x.texture.streamingMipmaps).Select(x => x.texture.name),
+            Refuse(report, stream.Select(t => t.name),
                 "texture on a mesh does", "textures on a mesh do", "not stream mipmaps",
                 "ChilloutVR streams the mipmaps of what a mesh draws. Tick Streaming Mipmaps in the import settings. " +
                 "Particle and trail textures are the other way round: the CCK asks them not to stream. " + FixInPanel);
             // Asked of every mesh texture, streaming or not, as the CCK asks it.
-            Refuse(report, textures.Where(x => x.mesh && x.texture.streamingMipmapsPriority != 0).Select(x => x.texture.name),
+            Refuse(report, priority.Select(t => t.name),
                 "texture on a mesh has", "textures on a mesh have", "a streaming priority other than 0",
                 "Set the streaming Priority to 0 in the import settings. " + FixInPanel);
-            Refuse(report, textures.Where(x => x.texture.isReadable).Select(x => x.texture.name),
+            Refuse(report, textures.Where(t => t.isReadable).Select(t => t.name),
                 "texture is", "textures are", "readable from scripts",
                 "Untick Read/Write in the import settings. " + FixInPanel);
 
-            var clips = reached.Select(r => r.value).OfType<AudioClip>().Distinct().ToList();
+            var clips = reached.Select(r => r.value).OfType<AudioClip>().ToList();
             Refuse(report, clips.Where(c => !c.loadInBackground).Select(c => c.name),
                 "sound does", "sounds do", "not load in the background",
                 "Tick Load In Background in the import settings. " + FixInPanel);
@@ -238,29 +255,98 @@ namespace AvatarBridge
         // asked by name as CCKs before 4 have no such interface.
         static bool Counted(Component c) => !c.gameObject.CompareTag("EditorOnly") && c.GetType().GetInterface("ICCKEditorOnly") == null;
 
-        // What an animation swaps in, found as the CCK finds it: a material on the component the
-        // binding names, anything else on the animator. The overrides' replaced clips count too.
-        static IEnumerable<(Component on, Object value)> Keys(GameObject root)
+        // What the CCK's validation reaches, each once, with the component it was first reached
+        // from, in its order (ValidationPipeline): every counted component's references, the
+        // controller's and the overrides' clips, a clip's keys (a material on the component its
+        // binding names), a ScriptableObject's references, and every component of a prefab
+        // anything points at.
+        static List<(Component on, Object value)> Crawl(GameObject root)
         {
+            var seen = new HashSet<Object>();
+            var order = new List<(Component, Object)>();
+            var pending = new Queue<(Component on, Object value)>();
+            foreach (var c in root.GetComponentsInChildren<Component>(true))
+                if (c != null && Counted(c)) pending.Enqueue((c, c));
             var avatar = root.GetComponent<CVRAvatar>();
-            foreach (var animator in root.GetComponentsInChildren<Animator>(true).Where(Counted))
+            if (avatar != null && avatar.overrides != null && root.TryGetComponent(out Animator rootAnimator))
+                pending.Enqueue((rootAnimator, avatar.overrides));
+            void Prefab(Component from, Transform top)
             {
-                var clips = animator.runtimeAnimatorController != null ? animator.runtimeAnimatorController.animationClips.ToList() : new List<AnimationClip>();
-                if (animator.gameObject == root && avatar.overrides != null)
-                {
-                    var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
-                    avatar.overrides.GetOverrides(pairs);
-                    clips.AddRange(avatar.overrides.animationClips.Concat(pairs.SelectMany(p => new[] { p.Key, p.Value })));
-                }
-                foreach (var clip in clips.Where(c => c != null).Distinct())
-                    foreach (var binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
-                    {
-                        var on = binding.type == null ? null : animator.transform.Find(binding.path)?.GetComponent(binding.type);
-                        foreach (var key in AnimationUtility.GetObjectReferenceCurve(clip, binding))
-                            if (key.value is Material ? on != null : key.value != null) yield return (key.value is Material ? on : animator, key.value);
-                    }
+                if (seen.Contains(top)) return;
+                foreach (var child in top.GetComponentsInChildren<Component>(true))
+                    if (child != null && !seen.Contains(child)) pending.Enqueue((from ?? child, child));
             }
+            void Fields(Component from, Object of, bool component)
+            {
+                var it = new SerializedObject(of).GetIterator();
+                while (it.NextVisible(true))
+                {
+                    if (it.propertyType != SerializedPropertyType.ObjectReference) continue;
+                    var value = it.objectReferenceValue;
+                    if (value == null || seen.Contains(value)) continue;
+                    if (component && value is GameObject go && !go.scene.IsValid()) Prefab(from, go.transform.root);
+                    else if (component && value is Component held && !held.gameObject.scene.IsValid()) Prefab(from, held.transform.root);
+                    else pending.Enqueue((from, value));
+                }
+            }
+            while (pending.Count > 0)
+            {
+                var (on, current) = pending.Dequeue();
+                if (current == null || !seen.Add(current) || Unwalked.Contains(current.GetType().FullName)) continue;
+                order.Add((on, current));
+                switch (current)
+                {
+                    case Material _: case Shader _: case ComputeShader _: case Transform _: case AudioListener _:
+                    case AudioReverbZone _: case WindZone _: case Mesh _: case Texture2D _: case AudioClip _:
+                    case UnityEditor.Animations.AnimatorController _: case Sprite _: case Font _: case RenderTexture _:
+                    case MonoScript _: case UnityEngine.Avatar _: case TerrainData _: case LightmapParameters _:
+                    case UnityEngine.Audio.AudioMixerGroup _:
+                        break;
+                    case ScriptableObject so:
+                        Fields(on, so, false);
+                        break;
+                    case AnimationClip clip:
+                        foreach (var binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                            foreach (var key in AnimationUtility.GetObjectReferenceCurve(clip, binding))
+                            {
+                                if (key.value == null || seen.Contains(key.value)) continue;
+                                var from = on is CVRAvatar && on.TryGetComponent(out Animator own) ? own : on;
+                                if (key.value is Material && on is Animator animator)
+                                {
+                                    from = animator.transform.Find(binding.path)?.GetComponent(binding.type);
+                                    if (from == null) continue;
+                                }
+                                pending.Enqueue((from, key.value));
+                            }
+                        break;
+                    case Animator animator when animator.runtimeAnimatorController != null:
+                        foreach (var clip in animator.runtimeAnimatorController.animationClips)
+                            if (clip != null && !seen.Contains(clip)) pending.Enqueue((animator, clip));
+                        break;
+                    case AnimatorOverrideController overrides when on is Animator animator:
+                        var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+                        overrides.GetOverrides(pairs);
+                        foreach (var pair in pairs)
+                            foreach (var clip in new[] { pair.Key, pair.Value })
+                                if (clip != null && !seen.Contains(clip)) pending.Enqueue((animator, clip));
+                        break;
+                    case GameObject go:
+                        if (!go.scene.IsValid()) Prefab(null, go.transform.root);
+                        break;
+                    case Component component:
+                        Fields(component, component, true);
+                        break;
+                }
+            }
+            return order;
         }
+
+        // Too big to walk for anything they could hold, as the CCK says.
+        static readonly HashSet<string> Unwalked = new HashSet<string>
+        {
+            "MagicaCloth.MagicaBoneCloth", "MagicaCloth.MagicaBoneSpring", "MagicaCloth.MagicaMeshCloth", "MagicaCloth.MagicaMeshSpring",
+            "MagicaCloth.MagicaRenderDeformer", "MagicaCloth.MagicaVirtualDeformer", "MagicaCloth2.MagicaCloth",
+        };
 
         // The shader's texture properties only: a slot left from an earlier shader is not checked.
         static IEnumerable<Texture2D> ShaderTextures(Material m)

@@ -3018,14 +3018,10 @@ the error shader; for a missing script it removes the script. Particle and trail
 textures are the other way round from a mesh's: the CCK asks them not to stream, as a warning, so
 the check never asks you to tick it on them.
 
-These rules read what the CCK reads: every component on the avatar, except those on objects tagged
-EditorOnly, and every material, sound and model its animations swap in. They differ in two places,
-which the card with CCK 4 does not, so the panel has the last word on the report:
-
-- A material that a mesh and a particle effect share counts as the mesh's here. The CCK goes by
-  whichever it reaches first, so it may only warn where this check asks for streaming.
-- The CCK also looks inside prefabs and data assets that the avatar's components point at. This
-  check does not.
+These rules walk what the CCK walks, in its order: every component on the avatar except those on
+objects tagged EditorOnly, everything they point at, the prefabs and data assets among that, and every
+material, sound and model the animations swap in. A material a mesh and a particle effect share goes
+by whichever reaches it first, as in the CCK.
 
 Two more entries cover things the panel never mentions. The upload saves the avatar as a prefab, and
 a prefab keeps only saved assets and parts of the avatar:
