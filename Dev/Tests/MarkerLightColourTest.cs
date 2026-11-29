@@ -113,7 +113,7 @@ namespace AvatarBridge.Regression
                 }
 
                 // Every reader uses the shared test: no colour check of its own.
-                var readers = new[] { "yaps_resolve.cginc", "yaps_socket.cginc", "yaps_dent.cginc", "YapsSocketReadout.shader" }
+                var readers = new[] { "yaps_resolve.cginc", "yaps_socket.cginc", "YapsSocketReadout.shader" }
                     .Select(f => "Assets/AvatarBridge/Editor/Yaps/" + f).ToList();
                 foreach (string path in readers)
                 {

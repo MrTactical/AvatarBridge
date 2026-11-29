@@ -44,14 +44,14 @@ namespace AvatarBridge.Regression
 
             var generated = GeneratedFiles.Snapshot();
             var made = new List<string>();
-            var roots = new List<GameObject>();
             try
             {
                 foreach (bool lockFirst in new[] { false, true })
                 {
                     string how = lockFirst ? "locked" : "unlocked";
                     string dir = $"{Dir}/{how}";
-                    Directory.CreateDirectory(dir);
+                    // The bake writes its copy here.
+                    Directory.CreateDirectory(dir + "/Out");
                     AssetDatabase.Refresh();
                     var source = new Material(poiyomi) { name = "Skin 0" };
                     source.SetColor("_Color", new Color(0.2f, 0.4f, 0.6f, 1f));
@@ -65,16 +65,6 @@ namespace AvatarBridge.Regression
                             "the author's lock renamed _Color to _Color_Skin0");
                     }
                     var basis = YapsLock.Basis(source);
-
-                    // The squash's copy of the slot.
-                    var root = Avatar(source);
-                    roots.Add(root.gameObject);
-                    string said = YapsSquash.Add(root, dir + "/Out", out bool built);
-                    var copy = root.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;
-                    Check(built && copy != source, $"{how}: the squash copied the slot ({said})");
-                    Check(copy.name != source.name, $"{how}: under a name of its own (\"{copy.name}\")");
-                    Check(copy.HasProperty("_Color_Skin0"), $"{how}: the copy's shader keeps the renamed property");
-                    Check(Suffix(copy) == "Skin0", $"{how}: the squash copy's suffix is the source's (\"{Suffix(copy)}\")");
 
                     // The bake's copy.
                     var patched = YapsShaderPatcher.Patch(source, null, out string refusal, out _);
@@ -90,50 +80,12 @@ namespace AvatarBridge.Regression
             }
             finally
             {
-                foreach (var root in roots) Object.DestroyImmediate(root);
                 foreach (string path in made.Where(p => !string.IsNullOrEmpty(p)).Distinct()) AssetDatabase.DeleteAsset(path);
                 AssetDatabase.DeleteAsset(Dir);
                 GeneratedFiles.DeleteNew(generated);
             }
             Debug.Log(failures == 0 ? "[RenameSuffixTest] PASS" : $"[RenameSuffixTest] FAIL: {failures}");
             if (Application.isBatchMode) EditorApplication.Exit(failures == 0 ? 0 : 1);
-        }
-
-        // A chest with a pair on it, each part a small ball of skin on its own bone.
-        static Transform Avatar(Material material)
-        {
-            var root = new GameObject("RenameSuffixAvatar").transform;
-            var chest = new GameObject("Chest").transform;
-            chest.SetParent(root, false);
-            chest.localPosition = new Vector3(0f, 1.3f, 0f);
-            var bones = new[] { chest, Bone("Breast_L", chest, -0.08f), Bone("Breast_R", chest, 0.08f) };
-            var smr = new GameObject("Body").AddComponent<SkinnedMeshRenderer>();
-            smr.transform.SetParent(root, false);
-            const int PerSide = 40;
-            var verts = new Vector3[2 * PerSide];
-            var weights = new BoneWeight[2 * PerSide];
-            for (int v = 0; v < verts.Length; v++)
-            {
-                int side = v / PerSide, i = v % PerSide;
-                float y = 1f - 2f * (i + 0.5f) / PerSide, r = Mathf.Sqrt(1f - y * y), a = i * 2.4f;
-                verts[v] = bones[1 + side].position + 0.05f * new Vector3(r * Mathf.Cos(a), y, r * Mathf.Sin(a));
-                weights[v] = new BoneWeight { boneIndex0 = 1 + side, weight0 = 1f };
-            }
-            var mesh = new Mesh { name = "RenameSuffix", vertices = verts, boneWeights = weights };
-            mesh.triangles = Enumerable.Range(0, verts.Length / 3 * 3).ToArray();
-            mesh.bindposes = bones.Select(b => b.worldToLocalMatrix * smr.transform.localToWorldMatrix).ToArray();
-            smr.bones = bones;
-            smr.sharedMesh = mesh;
-            smr.sharedMaterial = material;
-            return root;
-        }
-
-        static Transform Bone(string name, Transform parent, float x)
-        {
-            var t = new GameObject(name).transform;
-            t.SetParent(parent, false);
-            t.localPosition = new Vector3(x, 0f, 0.08f);
-            return t;
         }
     }
 }

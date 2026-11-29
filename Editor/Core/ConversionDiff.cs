@@ -185,7 +185,6 @@ namespace AvatarBridge
             ["keepHapticsContacts"] = "Keep the OGB / PCS haptics contacts",
             ["syncHapticsForOsc"] = "Keep OGB haptics synced (OSCGoesBrrr, Lovense)",
             ["syncSocketDepthForOthers"] = "Show the avatar's OWN depth animations to other players",
-            ["squashSoftParts"] = "Soft body shape: squash where parts press together",
             ["extraStripKeywords"] = "Extra strip keywords",
             ["stripDeadMaterialAnimation"] = "Remove animation that can't do anything",
             ["convertContacts"] = "Convert contact senders/receivers",

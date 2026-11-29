@@ -133,10 +133,6 @@ namespace AvatarBridge
         public bool syncHapticsForOsc = false;
         // So the author's depth reactions play for the room. 32 bits per depth parameter.
         public bool syncSocketDepthForOthers = false;
-        // Needs the YAPS add-on. A humanoid's pairs go on the jelly (GPU tissue that only
-        // dents the skin; cloth and Dynamic Bones still swing them). Solved presses apply
-        // only to parts the tissue cannot take.
-        public bool squashSoftParts = false;
         // Comma-separated parameter prefixes and layer-name substrings.
         public string extraStripKeywords = "";
         // Curves writing material properties the shader lacks, the

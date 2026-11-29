@@ -12,9 +12,9 @@
 #   Dev/Corpus/run-corpus.sh --subset FILE   only the scenes FILE lists, one Assets/ path per line
 #   Dev/Corpus/run-corpus.sh --quick         the [quickset] from Regression/corpus.cfg
 #   Dev/Corpus/run-corpus.sh --dynbone       the DynamicBone fallback solver, into its own folder
-#   Dev/Corpus/run-corpus.sh --soft          soft parts on, into its own folder; pair with --subset,
-#                                            since every body shader compiles the jelly
 #   Dev/Corpus/run-corpus.sh --per-process N at most N conversions per Unity (default 30, 0 = one Unity)
+#
+# AVATARBRIDGE_PRIORITY=Idle and AVATARBRIDGE_CORES_TO_LEAVE=12 for a run nobody should feel.
 #
 # AVATARBRIDGE_YAPS=1 compares against Regression/Yaps; unset measures
 # convertYapsSystems false against Regression/. Both baselines must hold.
@@ -28,12 +28,15 @@ env_project="${AVATARBRIDGE_PROJECT:-}"
 env_unity="${AVATARBRIDGE_UNITY:-}"
 env_cores="${AVATARBRIDGE_CORES_TO_LEAVE:-}"
 env_per="${AVATARBRIDGE_PER_PROCESS:-}"
+env_priority="${AVATARBRIDGE_PRIORITY:-}"
 # shellcheck source=/dev/null
 [ -f "$REPO/Dev/local.cfg" ] && . "$REPO/Dev/local.cfg"
 PROJECT="${env_project:-${AVATARBRIDGE_PROJECT:-}}"
 UNITY="${env_unity:-${AVATARBRIDGE_UNITY:-/c/Program Files/Unity/Hub/Editor/2022.3.22f1/Editor/Unity.exe}}"
 CORES_TO_LEAVE="${env_cores:-${AVATARBRIDGE_CORES_TO_LEAVE:-4}}"
 per_process="${env_per:-${AVATARBRIDGE_PER_PROCESS:-30}}"
+# Idle for a run that should never be felt; BelowNormal by default.
+priority="${env_priority:-${AVATARBRIDGE_PRIORITY:-BelowNormal}}"
 
 [ -n "$PROJECT" ] || {
     echo "set AVATARBRIDGE_PROJECT to the corpus project, in Dev/local.cfg or the environment" >&2
@@ -44,7 +47,6 @@ yaps=1
 advisor=0
 allow_stale=0
 dynbone=0
-soft=0
 subset=""
 scope=all
 label=""
@@ -54,7 +56,6 @@ while [ $# -gt 0 ]; do
         --advisor) advisor=1 ;;
         --allow-stale) allow_stale=1 ;;
         --dynbone) dynbone=1 ;;
-        --soft) soft=1 ;;
         --quick) scope=quick ;;
         --subset) shift; subset="${1:-}"; scope=subset ;;
         --label) shift; label="${1:-}" ;;
@@ -81,7 +82,6 @@ fi
 suffix=$([ "$yaps" = "1" ] && echo "yaps-on" || echo "yaps-off")
 [ "$advisor" = "1" ] && suffix="$suffix-advisor"
 [ "$dynbone" = "1" ] && suffix="$suffix-dynbone"
-[ "$soft" = "1" ] && suffix="$suffix-soft"
 [ "$scope" != "all" ] && suffix="$suffix-$scope"
 log="$REPO/Regression/corpus-run-$label-$suffix.log"
 
@@ -133,7 +133,6 @@ if [ "$yaps" = "1" ]; then export AVATARBRIDGE_YAPS=1; else unset AVATARBRIDGE_Y
 if [ "$advisor" = "1" ]; then export AVATARBRIDGE_PROFILE=advisor; else unset AVATARBRIDGE_PROFILE; fi
 # Same trap: a leftover files the run under DynamicBone/.
 if [ "$dynbone" = "1" ]; then export AVATARBRIDGE_PHYSICS=DynamicBone; else unset AVATARBRIDGE_PHYSICS; fi
-if [ "$soft" = "1" ]; then export AVATARBRIDGE_SOFT=1; else unset AVATARBRIDGE_SOFT; fi
 case "$scope" in
     subset)
         # Unity resolves the path itself, so hand it an absolute Windows one.
@@ -173,8 +172,8 @@ launch() {
       for (\$try = 0; \$try -lt 30; \$try++) {
         try {
           \$p = Get-Process -Id $winpid -ErrorAction Stop
-          \$p.PriorityClass = 'BelowNormal'; \$p.ProcessorAffinity = [IntPtr]\$mask
-          Write-Output \"throttled: BelowNormal, \$use of \$cores cores\"; exit
+          \$p.PriorityClass = '$priority'; \$p.ProcessorAffinity = [IntPtr]\$mask
+          Write-Output \"throttled: $priority, \$use of \$cores cores\"; exit
         } catch { \$why = \$_.Exception.Message }
         Start-Sleep -Seconds 2
       }

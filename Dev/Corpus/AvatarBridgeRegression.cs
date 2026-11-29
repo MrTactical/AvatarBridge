@@ -61,8 +61,6 @@ namespace AvatarBridge.Regression
                 {
                     suffix += "/DynamicBone";
                 }
-                // A different profile again, so never compared with the default one.
-                if (SoftMode) suffix += "/Soft";
                 return repo + suffix;
             }
         }
@@ -824,10 +822,6 @@ namespace AvatarBridge.Regression
         static bool AdvisorMode =>
             Environment.GetEnvironmentVariable("AVATARBRIDGE_PROFILE") == "advisor";
 
-        // AVATARBRIDGE_SOFT=1 turns the soft parts on, the one pass too slow for a full run.
-        static bool SoftMode =>
-            Environment.GetEnvironmentVariable("AVATARBRIDGE_SOFT") == "1";
-
         sealed class AdvisorTrace
         {
             public List<string> Unticked = new List<string>();
@@ -935,10 +929,6 @@ namespace AvatarBridge.Regression
             createDefaultColliderPointers = true,
             sizeContactZonesForLargest = true,
             patchNonSpiShaders = true,     // BETA: writes patched shader copies
-            // Off unless AVATARBRIDGE_SOFT=1: each body shader compiles the jelly for
-            // 20-60 s, a full run took ~12 h. Measure on a subset.
-            squashSoftParts = SoftMode,
-
             convertConstraints = true,
             convertHeadChop = true,
             convertSpatialAudio = true,

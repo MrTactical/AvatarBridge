@@ -9,8 +9,7 @@ using Debug = UnityEngine.Debug;
 
 namespace AvatarBridge.Regression
 {
-    // Release check: one body material of each host patched with every role, the jelly's
-    // included, and compiled fresh, timed against a limit well under Unity's compiler timeout.
+    // Release check: one body material of each host patched with every role and compiled fresh, timed against a limit well under Unity's compiler timeout.
     // Unity's shader cache survives a renamed copy, so a body taking 346 s a variant passed every
     // run for days until an include's line numbers moved; the nonce moves them every time.
     public static class FreshCompileTimeTest
@@ -55,7 +54,7 @@ namespace AvatarBridge.Regression
                     }
                     YapsShaderPatcher.FreshCompileNonce = "fresh compile check " + System.Guid.NewGuid().ToString("N");
                     var clock = Stopwatch.StartNew();
-                    var shader = YapsShaderPatcher.Patch(pick, null, out string refusal, out _, roles: YapsShaderPatcher.Roles.All | YapsShaderPatcher.Roles.Jelly);
+                    var shader = YapsShaderPatcher.Patch(pick, null, out string refusal, out _, roles: YapsShaderPatcher.Roles.All);
                     double s = clock.Elapsed.TotalSeconds;
                     if (shader == null)
                     {
@@ -67,7 +66,7 @@ namespace AvatarBridge.Regression
                                      .Where(f => System.IO.File.GetLastWriteTime(f) > System.DateTime.Now.AddMinutes(-5)))
                             System.IO.File.Copy(f, System.IO.Path.Combine(keep, System.IO.Path.GetFileName(f)), true);
                         YapsShaderPatcher.FreshCompileNonce = null;
-                        var plain = YapsShaderPatcher.Patch(pick, null, out string plainRefusal, out _, roles: YapsShaderPatcher.Roles.All | YapsShaderPatcher.Roles.Jelly);
+                        var plain = YapsShaderPatcher.Patch(pick, null, out string plainRefusal, out _, roles: YapsShaderPatcher.Roles.All);
                         Debug.Log($"[FreshCompileTimeTest] note  {host} without the nonce: {(plain != null ? "compiles, so the nonce broke it" : "refused too: " + plainRefusal)}; copies in {keep}");
                     }
                     bool ok = shader != null && s < LimitSeconds;

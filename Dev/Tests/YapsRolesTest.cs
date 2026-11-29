@@ -33,17 +33,17 @@ namespace AvatarBridge.Regression
             try
             {
                 var names = new System.Collections.Generic.HashSet<string>();
-                Shader squashOnly = null;
-                foreach (var role in new[] { Roles.Plug, Roles.Socket, Roles.Squash, Roles.All })
+                Shader socketOnly = null;
+                foreach (var role in new[] { Roles.Plug, Roles.Socket, Roles.All })
                 {
                     var shader = YapsShaderPatcher.Patch(source, null, out string why, out _, roles: role);
                     Check(shader != null, $"{role}: patched{(shader == null ? ": " + why : "")}");
                     if (shader == null) continue;
-                    if (role == Roles.Squash) squashOnly = shader;
+                    if (role == Roles.Socket) socketOnly = shader;
                     Check(YapsShaderPatcher.RolesOf(shader) == role, $"{role}: the shader says {YapsShaderPatcher.RolesOf(shader)}");
                     Check(names.Add(shader.name), $"{role}: a shader of its own");
                     string text = File.ReadAllText(AssetDatabase.GetAssetPath(shader));
-                    foreach (var (one, define) in new[] { (Roles.Plug, "YAPS_NO_PLUG"), (Roles.Socket, "YAPS_NO_SOCKET"), (Roles.Squash, "YAPS_NO_SQUASH") })
+                    foreach (var (one, define) in new[] { (Roles.Plug, "YAPS_NO_PLUG"), (Roles.Socket, "YAPS_NO_SOCKET") })
                         Check(text.Contains("#define " + define) == ((role & one) == 0),
                             $"{role}: {define} {((role & one) == 0 ? "defined" : "not defined")}");
                     var m = new Material(shader);
@@ -53,13 +53,13 @@ namespace AvatarBridge.Regression
                     Check(!YapsShaderPatcher.IsStale(m), $"{role}: reads as current");
                 }
 
-                if (squashOnly != null)
+                if (socketOnly != null)
                 {
-                    var body = new Material(squashOnly) { name = "RolesTest body" };
+                    var body = new Material(socketOnly) { name = "RolesTest body" };
                     made.Add(body);
-                    Check(YapsShaderPatcher.WithRole(body, Roles.Squash, null) == squashOnly, "a role it has keeps its shader");
+                    Check(YapsShaderPatcher.WithRole(body, Roles.Socket, null) == socketOnly, "a role it has keeps its shader");
                     var both = YapsShaderPatcher.WithRole(body, Roles.Plug, null);
-                    Check(both != null && YapsShaderPatcher.RolesOf(both) == (Roles.Plug | Roles.Squash), "a plug on a squashed material gets both");
+                    Check(both != null && YapsShaderPatcher.RolesOf(both) == (Roles.Plug | Roles.Socket), "a plug on a socket's material gets both");
                     if (both != null)
                     {
                         body.shader = both;

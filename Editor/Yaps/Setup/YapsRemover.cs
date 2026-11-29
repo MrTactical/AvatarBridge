@@ -439,8 +439,9 @@ namespace AvatarBridge
 
         // What a socket or plug deleted by hand leaves: layers with no
         // socket, parameters with no layer, toggles aiming at nothing, and
-        // the toolkit's objects with no component above them. Returns one
-        // line per thing removed; empty when the avatar is clean.
+        // the toolkit's objects with no component above them, and an old
+        // squash or live tissue build. Returns one line per thing removed;
+        // empty when the avatar is clean.
         public static List<string> Sweep(Transform top)
         {
             var done = new List<string>();
@@ -587,6 +588,7 @@ namespace AvatarBridge
                 if (readout != null) done.Add(readout);
             }
             DropAtlasIfUnused(top, done);
+            if (YapsLeftovers.Has(top)) done.AddRange(YapsLeftovers.Strip(top));
 
             // Material swaps left naming a copy that was deleted by hand.
             int back = YapsSwapFollow.RestoreMissing(YapsSwapFollow.RunnableClips(top));

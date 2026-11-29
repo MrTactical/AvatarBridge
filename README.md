@@ -1325,231 +1325,16 @@ A plug of several meshes copies its main mesh only, and the bake says so.
 
 </details>
 
-### Squash: soft parts that press together
+### Squash and live tissue: taken out for now
 
-An opt-in in the YAPS add-on, off by default. Breasts, butt and other soft parts dent under a
-hand and press against each other. It runs in the body's shader, so every layer over the skin (a
-bra, a shirt, piercings) moves with it. It costs no synced parameters and uses no contacts.
+Squash and live tissue are out of the add-on while they are reworked. An avatar built with an older
+YAPS keeps them until you take them off: in *Tools ▸ Avatar Bridge ▸ YAPS ▸ Setup*, press **Clean up
+leftovers**. It puts every layer and toggle back on its own material and removes the squash's
+objects, parameters and menu entries. Plugs and sockets stay as they are.
 
-> **Live tissue is a beta and very experimental.** The window marks it **BETA**, and turning the
-> squash on asks you to press **I accept** first, once per machine. Test it in ChilloutVR before you
-> rely on it, and [report](#reporting-a-bug) anything that stretches, jumps or flickers. Squash and
-> live tissue run on every viewer's graphics card, so too many parts, or many squashed avatars close
-> together, cost frames in game. It is confirmed in game on breasts; other parts, the non-breast presets and the
-> behaviour at speed are not yet confirmed in game. A clone of the avatar (Mini Me) does not squash or jiggle.
-
-On a humanoid avatar the parts become **live tissue**. That is the path nearly every avatar takes,
-so it comes first here.
-
-**What it does**
-
-- **Dents.** Any player's hand or head dents the skin, and it fills back.
-- **Grips.** A fist grips the skin and pulls it, letting go when pulled too far.
-- **Slaps.** A slap ripples out from where it lands.
-- **Pairs press.** Left and right press against each other.
-- **Your own limbs press it too**, and so do the avatar's own cloth colliders.
-- **A floor.** A plane collider in the part's own cloth (MagicaCloth or Dynamic Bone) flattens
-  the skin pressed past it, and the skin holds where it touched. The cloth still stops the bones
-  at it. Not yet confirmed in game.
-
-Neither avatar needs anything set up for another player's hands to work.
-
-**What it does not do**
-
-- **It does not move the part.** The avatar's physics do the moving and the tissue only the
-  touching. Another player's hand pushes the bones through the cloth, as on the source avatar.
-- Walls, tables, the world's floor and dropped props do not press it. Only a plane on the avatar does.
-- Past 4 m from a viewer, or well behind where the viewer looks, it holds its shape.
-- At flight speed it eases to rest from 5 m/s and holds its shape past 7 m/s.
-- Left alone, it settles onto its bones and holds, so walking and running never stretch it. It
-  wakes when touched.
-- Nothing is synced. Each viewer's game steps its own copy.
-
-**How many parts.** Live tissue takes up to four parts. A part is a pair (left and right) or a
-single (a belly, a tail). Anything past the fourth, or on a non-humanoid avatar, falls back to the
-simpler squash, which takes two pairs. The report says which.
-
-**Turning it on**
-
-- **Converting**: tick *Manual options ▸ Opt-ins ▸ Soft parts ▸* **Soft body shape: squash where
-  parts press together**.
-- **Already on ChilloutVR**: *Tools ▸ Avatar Bridge ▸ YAPS ▸ Setup*, the **Squash** card, **Set up
-  squash**. It adds a **YAPS Squash** component if the avatar has none and opens it in the
-  Inspector.
-
-The component sits on the bone the parts hang from (the chest for one pair, the hips for two). A
-component on a VRChat avatar carries into its conversion, knobs and regions alike.
-
-**The three steps on the component**
-
-**1. Which parts squash**
-
-By default the parts are found by bone name: breast, boob, butt, booty or glute, one each side.
-The step says where the parts come from and colours them on the body in the Scene view.
-
-<details>
-<summary>Buttons in this step</summary>
-
-| Button | What it does |
-|---|---|
-| **Pick bones instead** | Opens **Part bones**: pick the bones by hand, two to a pair, one each side, next to each other in the list |
-| **Change these areas** | Starts painting from what the bone names found |
-| **Paint a pair** / **Paint a pair instead** | Starts one empty pair to paint |
-| **Paint in the Scene view** | Opens the brush over the avatar. Ctrl erases, Ctrl+Z undoes a stroke, Esc stops |
-| **Add a pair** | Two sides that press against each other: cheeks, thighs |
-| **Add a part alone** | One side with no partner: a belly, a tail, the back |
-| **Remove this part** | Takes out the part picked under **Part** |
-| **Copy to other side** | Mirrors one side onto its partner. Not on a part alone |
-| **Soften edge** | Feathers the edge, so the squash fades out instead of tearing |
-| **Fill this side from** (**Fill it from** on a part alone) | **The bone** or **The shape key** fills the side for you. A size slider for the part is usually the right skin |
-| **Clear this side** | Empties the side |
-| **Remove the regions** (under **Start over**) | Clears all painting and keeps the knobs |
-
-</details>
-
-- Painted regions win over picked bones.
-- Painting waits for Play mode to end.
-- **Materials left alone** lists layers the squash never touches. They stay still while the skin
-  under them moves, so a press can show skin through one.
-- If the body mesh changes (a different vertex count), painted regions are refused and the report
-  says so. Paint them again.
-
-**2. Tune how it feels**
-
-Knobs write straight to the materials as you move them. No rebuild.
-
-- **Each part** has a **Preset** (Breasts, Butt, Thighs, Belly, Firm or Custom), guessed from the
-  part's name or bone the first time it is built. It fills five knobs: **Firmness**, **Settle**,
-  **Taut**, **Press depth** and **Slap**. 1 is the feel the breasts were tuned on. Moving a knob
-  makes the part Custom. Butt, Thighs, Belly and Firm are first guesses, not yet tuned in game.
-- *What presses it* sets other players' hands (above 0 they press, 0 leaves them out) and
-  **Plugs**.
-- **Test in the Avatar Tester**, at the top of the step once built, opens the tester with the
-  squash preview running.
-- **Animate it** lists the material properties to key. A name ending in `.x`, `.y` or `.z` is one
-  part of a four-part value: keep all four curves the Animation window adds, or the other three
-  become 0 and the skin can tear.
-
-**3. Build**
-
-**Build the squash** builds it, **Rebuild the squash** rebuilds, **Remove the squash** puts every
-layer back on its own material, toggles included, and keeps the component's settings for the next
-build. **Remove squash** on the Squash card in the YAPS window does the same and also removes the component, with its
-parts and painted regions (Ctrl+Z brings it back). The step says whether the build is up to date
-and, if not, why. Rebuild after changing the parts, **Materials left alone**, the body, an outfit,
-or after updating YAPS.
-
-- Copies go to `Assets/YAPS/Generated/Squash` and are written over on a rebuild.
-- Only a layer that lies over a soft part gets a copy. A baked plug never does.
-- Toggles that swap a material into a squashed slot are pointed at a squashed copy, so they keep
-  working. A clip that lives in a package is not edited, and the report names it.
-- Deleted the component by hand? **Remove squash** on the Squash card, or **Clean up leftovers**,
-  still puts the materials back.
-
-**Live tissue options**
-
-Under *Tune how it feels ▸ Live tissue*:
-
-| Option | Default | What it does | Rebuild after changing? |
-|---|---|---|---|
-| **Twitch** | Off | Adds a **Jelly twitch** menu toggle. Each flip kicks the jiggle once | Yes |
-| **Twitch Size** | 0.02 | How far a twitch kicks, in metres | Yes |
-| **Grip Slides** | Off | A fist stroking along the skin takes its grip with it | No, it is live |
-| **Other Colliders** | Off | Other players' MagicaCloth colliders press the skin too. Needs MagicaCloth installed. Costs every viewer about 0.1 s more each time the avatar loads. Only viewers whose Dynamic Bone interaction settings take in other players' colliders see it press. Hands press without it | Yes |
-| **Probe Markers** | Off | With Other Colliders on, adds a **Jelly probes (debug)** menu toggle: a marker on each probe, white at rest, red where the tissue felt a collider | Yes |
-
-Reading the probe markers: moved but still white means the tissue never heard of the push. Never
-moved means the game gave the probes no collider.
-
-**Testing the squash**
-
-In the [Avatar Tester](#avatar-tester), under **Interaction lab ▸ Squash**. The live tissue only
-presses in Play mode, and the editor is a stand-in: judge the feel in ChilloutVR.
-
-<details>
-<summary>Tester controls</summary>
-
-| Control | What it does | Play mode only |
-|---|---|---|
-| **Squeeze** | Another player's two open hands push each pair together from outside | No (live tissue: yes) |
-| **Bounce** | Swings each part as a jump would | Edit mode only |
-| **Test hand** | Another player's open hand, dragged with its handle in the Scene view. Presses the part nearest it | No (live tissue: yes) |
-| **Player height** | Sizes the test hand. Lower it for a smaller hand | No |
-| **Push one in** | Moves one part of the first pair toward its partner | Yes |
-| **Fist** | Closes the test hand, so it grips the skin and drags it | Yes |
-| **Slap** | The test hand slaps the part nearest it | Yes |
-| **Twitch** | Kicks each part once. Needs **Twitch** on | Yes |
-
-- **The live tissue only presses in Play mode.** There the tester also shows each part's
-  **Squeeze**, **Grab** and **Slap** as bars.
-- In Play mode the cloth is real: **Jump** or **Shake** swings it. Pause Play mode to hold it
-  still while a hand presses.
-- The Move tool cannot push a part in Play mode: the cloth puts its bones back every frame.
-- Knobs moved in Play mode go back when it ends.
-- The editor is a stand-in. Judge the feel in ChilloutVR.
-
-</details>
-
-**For your animator**
-
-The tissue writes three floats per part, 0 to 1, never synced, for blend shapes or sounds to
-follow:
-
-- `#Jelly/<part>/Squeeze`: how hard it is pressed, by another player's hands, a grip or your own hands
-- `#Jelly/<part>/Grab`: 1 while a fist grips it
-- `#Jelly/<part>/Slap`: the last slap's depth, fading out
-
-**What other people see**
-
-- Each viewer's client works it out for itself, so nothing arrives late.
-- A viewer with the **Cameras** content filter off sees none of it. The body draws as it would
-  without the squash. Nothing breaks.
-- A viewer with **Shader Filtering** on (ChilloutVR's *Settings ▸ Experimental*) sees hands and
-  plugs mostly stop pressing.
-- A clone of the avatar (Mini Me) stays at its rest shape: it does not squash or jiggle.
-- The first upload after building compiles the body shader once. On a non-humanoid avatar using
-  the squash this can take several minutes.
-- Clothing follows the skin under it within 3 cm, and within 5 cm where a hand presses it.
-
-**Plugs between a pair**
-
-A YAPS socket placed between a pair (between the breasts, say) parts them. Once a plug is inside
-it, the pair is pressed apart along the shaft, whether the plug is the wearer's own or another
-player's. It costs nothing synced. Without a socket between the pair, a plug passes through the
-parts. **Plugs**, under *What presses it*, sets how hard. 0 leaves them out.
-
-<details>
-<summary>Non-humanoid avatars and parts the live tissue cannot take</summary>
-
-Status: built, not yet confirmed in game.
-
-These parts use the simpler **squash dent**, for the first two pairs. It has no grip, slap or
-jiggle of its own.
-
-**Pairs.** With **Meet** on (the default), a part swung or pushed into a still partner keeps its
-round front and pushes the partner aside. The partner takes a rounded hollow where they meet.
-Pushed together from both sides, each part flattens toward the other and widens to keep its
-volume. A pair modelled already touching keeps its modelled shape at rest. What the press pushes
-back swells out round the contact. With Meet off, what overlaps passes through.
-
-**Under a hand.** A hand presses the pair as soft tissue. The answers are solved when the squash
-is built, for presses from several sides and depths, and the shader adds them up for wherever the
-hands are. Pressed flesh moves out of the way, round the hand and into the partner. Building takes
-a few seconds more per pair, about fifteen for a pair whose sides do not mirror. The tissue is
-solved for the body's shape keys as set at the build.
-
-**Who presses it.** The wearer's own arms, and other players' hands, from the hand positions
-ChilloutVR gives every shader.
-
-**Knobs.** *How it gives* (how flat a part presses and how far it widens), *The pair* (**Meet**
-and the swell), *What presses it* (own arms, other players' hands, hand size, plugs, and the
-physics' own colliders, off by default). With live tissue on, the knobs only the dent reads are
-hidden.
-
-**Preview.** Outside Play mode the tester starts these parts half squeezed, so every knob shows as
-it moves.
-
-</details>
+Then press **Bake every plug and verify**, so each patched shader drops the squash code. The
+generated copies in `Assets/YAPS/Generated/Squash` and `Assets/YAPS/Generated/Jelly` stay; delete
+those folders once no avatar uses them.
 
 ### Testing it
 
@@ -2122,7 +1907,6 @@ converts fine.
 | *OSC toys* ▸ **Keep the OGB / PCS haptics contacts** | off | Keeps the toy-app contacts that *Penetration* otherwise strips. Plugs and sockets work either way; these only drive a toy, and each spends some of the instance's 512 contact pairs. Needs *Penetration* on *Convert to YAPS (recommended)*. See [OSC toys](#osc-toys-oscgoesbrrr-lovense-the-avatar-converts-the-toy-stays-silent) |
 | *OSC toys* ▸ **Keep OGB haptics synced (OSCGoesBrrr, Lovense)** | off | Off, the kept haptics parameters are local (free) and need manual links in OSCGoesBrrr. On, they sync and automatic detection works, at about 290 sync bits per plug or socket. Needs the contacts above kept |
 | *Penetration* ▸ **Show the avatar's OWN depth animations to other players** | off | For the bulges and reactions the avatar's author animated in VRChat. Off, each socket's depth parameter is local: free, and only the wearer sees the reaction. On, it syncs at 32 bits per depth parameter, so six sockets is about 192 of 3200. Needs *Penetration* on *Convert to YAPS (recommended)* |
-| *Soft parts* ▸ **Soft body shape: squash where parts press together** | off | Beta, very experimental. Off, the parts swing as their physics make them and pass through each other. On, the body shader flattens them where they press together, under a hand, and around a plug in a socket between them. On a humanoid avatar the parts become live tissue: any hand dents, grips and slaps them, and the parts' cloth still moves the bones. No sync cost. Works with *Penetration* on any answer. See [Squash](#squash-soft-parts-that-press-together) |
 
 **Menu & extras**
 
@@ -2354,12 +2138,6 @@ Bipeds are not affected by any of this.
 <details>
 <summary>YAPS add-on limits</summary>
 
-- **[Squash](#squash-soft-parts-that-press-together).** A clothing layer whose shader cannot be
-  patched holds still over the parts, and the report names it. How deep a hand dents and how two
-  parts meet can only be judged in ChilloutVR.
-- **Live tissue.** Up to four parts on one avatar. Another player's grip in VR can land about 5 cm
-  off their hand. What a viewer with the **Cameras** content filter off or **Shader Filtering** on
-  sees is not yet confirmed in game.
 - **[Portals](#portals).** Entrance and exit are on the same avatar only. A conversion never makes
   one and converting again loses it, so set it after the last conversion. Not yet confirmed in game.
 - **[Two at once](#two-at-once).** Screen atlas only, a skinned plug only. A conversion never ticks
@@ -2393,7 +2171,7 @@ not how it behaves in game.
 | [Toggles, menus, contacts](#toggles-menus-contacts) | Controls that do nothing or only half work |
 | [What others see](#what-others-see) | Things that look right to you and wrong to the room |
 | [Uploading](#uploading) | The CCK refuses, sync bits, upload IDs |
-| [YAPS (18+ add-on)](#yaps-18-add-on) | Plugs, sockets, portals, live tissue, OSC toys |
+| [YAPS (18+ add-on)](#yaps-18-add-on) | Plugs, sockets, portals, OSC toys |
 
 ### Setup and compiling
 
@@ -3031,12 +2809,10 @@ a prefab keeps only saved assets and parts of the avatar:
 - ***outside the avatar, so the upload drops them***: a constraint, cloth collider or similar that
   points at an object elsewhere in the scene. Move the object under the avatar.
 
-With the YAPS add-on, two more:
+With the YAPS add-on, one more:
 
 - ***lost the YAPS shader*** names materials something put a plain shader back on. See
   [after unlocking materials](#yaps-a-plug-stopped-bending-after-unlocking-materials).
-- ***The live tissue on ... is damaged on disk***: see
-  [the live tissue entry](#yaps-the-live-tissue-jumps-or-flickers-when-pressed-or-mini-me-breaks-the-avatar).
 
 #### The CCK says the avatar is over 3200 sync bits
 
@@ -3262,29 +3038,11 @@ across a room. Update the mod.
 On your own avatar, leave the plug's **Toy Mod Length** on (*How sockets find it*, on by default) and
 bake again. A toy then answers the plug itself, within one plug length, and not the rest of the body.
 
-#### YAPS: the live tissue jumps or flickers when pressed, or Mini Me breaks the avatar
-
-**Convert again on the current release**, and read the report.
-
-- **The part jumps when a hand opens, closes or lets go inside it.** Those changes are now eased
-  over about a fifth of a second. Not yet confirmed in game: if a held hand still makes the part
-  jump, report it with `Diagnostics.md`.
-- **The tissue reads nothing when pressed, or a clone of the avatar (Mini Me) fails.** The tissue's
-  helper files were saved empty. If the report says ***The jelly on ... did not save***, or the
-  upload check says ***The live tissue on ... is damaged on disk***, convert again. If it returns,
-  send `Diagnostics.md` and the avatar's `Jelly` folder.
-
-Two things that are intended (not yet confirmed in game):
-
-- **The part stays still while I fly fast.** The tissue rests at high speed.
-- **A hand dents the part but does not shove it.** The avatar's physics move the part; the tissue
-  only dents it.
-
 #### YAPS: a YAPS avatar moved to another project names a missing shader
 
 Each YAPS patch remembers the shader it was made from, but Unity's *Export Package* does not count
-that shader as a dependency, so the package leaves it out. Without it a rebuild in the new project
-would patch a different shader, so the squash step names the missing one instead.
+that shader as a dependency, so the package leaves it out. Without it a bake in the new project
+would patch a different shader.
 
 **Fix:** import that shader into the new project before rebuilding. When exporting, select the
 avatar, run *Tools ▸ Avatar Bridge ▸ YAPS ▸ Select the shaders a package must carry*, and export
@@ -3376,7 +3134,7 @@ and end of the run, and how many console warnings and errors the run logged. It 
 advice, so two conversions can be compared line by line.
 
 The YAPS Setup window writes no report file. Its **Report an issue** link adds the last Build's
-counts, and its **Copy diagnostics** copies those with what Build and the squash said, line by line.
+counts, and its **Copy diagnostics** copies those with what Build said, line by line.
 The link leaves the lines out because they name parts of your avatar, so you choose where to paste
 them.
 

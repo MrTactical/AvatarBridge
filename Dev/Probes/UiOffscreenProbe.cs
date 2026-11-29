@@ -6,7 +6,7 @@
 //
 // Run: Unity.exe -batchmode -projectPath <p> -executeMethod AvatarBridge.Regression.UiOffscreenProbe.Run
 //        -captureOut <dir> [-captureScene <Assets/...unity>] [-capturePrefab <Assets/...prefab>]
-//        [-captureWindows converter,toolkit,tester,yaps,painter] [-captureHeight 2600] [-capturePlay]
+//        [-captureWindows converter,toolkit,tester,yaps] [-captureHeight 2600] [-capturePlay]
 //        [-captureInspectors <full type name>,...]
 // Each render is cropped to its content and cut into tiles about 1000 px tall, so a long
 // window reads at full size. -capturePlay then enters Play mode and renders the tester live.
@@ -61,7 +61,6 @@ namespace AvatarBridge.Regression
             ("toolkit", "AvatarBridge.ToolkitWindow", true),
             ("tester", "AvatarBridge.CckAnimatorTester", true),
             ("yaps", "AvatarBridge.YapsSetupWindow", true),
-            ("painter", "AvatarBridge.YapsSquashPainter", true),
             ("problem", "AvatarBridge.ProblemReport", false),
         };
 
@@ -259,22 +258,12 @@ namespace AvatarBridge.Regression
                     }),
                 };
             }
-            // The setup window's second tab, and the painter, which draws nothing until handed an avatar.
+            // The setup window's second tab.
             if (key == "yaps")
                 return empty.Concat(new (string, Action<EditorWindow>)[]
                 {
                     ("-test", w => { var mode = type.GetField("_mode", Any); mode.SetValue(w, Enum.ToObject(mode.FieldType, 1)); }),
                 }).ToArray();
-            if (key == "painter" && converted != null)
-            {
-                void Picked(EditorWindow w) => type.GetMethod("Pick", Any).Invoke(w, new object[] { converted });
-                // With pairs, so the Paint card and the cap on Add a pair are drawn. The scene is never saved.
-                return new (string, Action<EditorWindow>)[]
-                {
-                    ("", Picked),
-                    ("-named", w => { Picked(w); type.GetMethod("FromNames", Any).Invoke(w, null); }),
-                };
-            }
             if (descriptor == null) return empty;
             void Pick(EditorWindow w) => field.SetValue(w, descriptor);
             return empty.Concat(new (string, Action<EditorWindow>)[]

@@ -20,22 +20,8 @@ namespace AvatarBridge
 
         public int callbackOrder => 0;
 
-        // The live tissue step is only blitted, so it needs no stereo copy. Its
-        // skip_variants pragma misses the ones Unity adds itself.
-        static readonly ShaderKeyword[] Stereo =
-        {
-            DoubleWide, new ShaderKeyword("STEREO_INSTANCING_ON"), new ShaderKeyword("STEREO_MULTIVIEW_ON"),
-            new ShaderKeyword("STEREO_CUBEMAP_RENDER_ON"),
-        };
-
         public void OnProcessShader(Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
         {
-            if (shader.name == "Hidden/AvatarBridge/JellyStep")
-            {
-                for (int i = data.Count - 1; i >= 0; i--)
-                    if (Array.Exists(Stereo, k => data[i].shaderKeywordSet.IsEnabled(k))) data.RemoveAt(i);
-                return;
-            }
             if (!AssetDatabase.GetAssetPath(shader).StartsWith(YapsShaderPatcher.SharedFolder + "/", StringComparison.OrdinalIgnoreCase)) return;
             for (int i = data.Count - 1; i >= 0; i--)
                 if (data[i].shaderKeywordSet.IsEnabled(DoubleWide)) data.RemoveAt(i);
