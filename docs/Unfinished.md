@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." DONE on dev the same day; Joe to revisit
+### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day; Joe to revisit
 **Check:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
 
 The code, shaders, setup card, conversion opt-in, tester section, probes and tests are gone; git keeps
