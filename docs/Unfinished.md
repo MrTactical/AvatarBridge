@@ -641,6 +641,19 @@ give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The ga
 (frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
 hitches past the 0.1 s stale limit reset the mass.
 
+### 66. The partner's hips press the butt. Joe, 2026-11-29, from a reference video: "I want squash to be able to do that". QUEUED, not started
+The video: a butt hit from behind; the partner's hips and thighs flatten the cheeks, which bulge out
+round the contact, the cheeks press each other and part round the shaft, a hand on the hip sinks
+in, and each hit sends a ripple through.
+- Already there: the pair meeting (Meet), the parting (Plugs), hands denting.
+- Missing: the partner's body. ChilloutVR gives shaders other players' hands only, so nothing sees
+  a pelvis. Route: with another avatar's YAPS or DPS plug in the socket, its base is at their pelvis;
+  a plane there, across the plug's line, presses the pair, reusing the dent's flatten and spill
+  (and the plane presser from item 61). No sync: the plug's lights already reach every viewer.
+  Default on for butt pairs, with a strength knob. Without a plug there is nothing to read.
+- The ripple per hit needs motion over time: the live tissue only, not the squash alone.
+- Prove in the editor with a test plug driven in and out; film it for Joe.
+
 ### 65. The squash without the jelly. Joe, 2026-11-29: "what if I wanted the squash but not the jelly". BUILT on dev the same day, in game owed
 Asked: breasts pressed together by hands and cloth, meeting in the middle, without the live tissue's
 wiggle. Joe: default off, "the jelly is like still being experimental".
