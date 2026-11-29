@@ -40,6 +40,8 @@ namespace AvatarBridge
         // Each action reports under its own button. Results never go through the scan summary,
         // which every rescan rewrites.
         BridgeElements.NoticeBox _next, _addStatus, _propStatus, _tidyStatus, _squashStatus, _squashState;
+        VisualElement _squashRemove;
+        Button _squashAdd;
         Button _addHole, _addRing, _makePlug;
         BridgeElements.PrimaryButton _build;
         ObjectField _picker;
@@ -208,17 +210,21 @@ namespace AvatarBridge
             squash.Body.Add(BridgeElements.Hint(
                 "Breasts and butt flatten against each other and dent under anyone's hand, in the body shader. " +
                 "Live tissue, which also jiggles them and lets any hand grip and slap them, is an experimental switch on the YAPS Squash component, off by default. " +
-                "No sync cost. Found by bone name, or from regions you paint."));
+                "No sync cost. Found by bone name, or pick the bones or paint a patch on the component."));
             squash.Body.Add(BridgeElements.Notice(Tone.Bad, YapsSquash.Experimental));
             // Whether it is there at all, before any button: a tester could not tell.
             _squashState = BridgeElements.Notice(Tone.Info, "");
             squash.Body.Add(_squashState);
-            // One way in: the component walks parts, build, preview and feel in order (three
-            // buttons read as three features). Strong, not primary: that is Bake every plug.
-            squash.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Set up squash", OpenSquash, null, ButtonKind.Strong)));
-            squash.Body.Add(BridgeElements.ButtonRow(
+            // One way in: it goes straight on when the bone names find the parts, and the
+            // component then holds the parts, testing and knobs. Strong, not primary: that is
+            // Bake every plug.
+            _squashAdd = BridgeElements.Btn("Add squash", OpenSquash, null, ButtonKind.Strong);
+            squash.Body.Add(BridgeElements.ButtonRow(_squashAdd));
+            // Shown only with something to remove: beside "Not built yet" it read as a build.
+            _squashRemove = BridgeElements.ButtonRow(
                 BridgeElements.Btn("Remove squash", RemoveSquash,
-                    "Puts every layer back on its own material, points the toggles back too, and removes the YAPS Squash component with its parts and painted regions.", ButtonKind.Danger)));
+                    "Puts every layer back on its own material, points the toggles back too, and removes the YAPS Squash component with its parts and painted regions.", ButtonKind.Danger));
+            squash.Body.Add(_squashRemove);
             _squashStatus = Status();
             squash.Body.Add(_squashStatus);
             _pages.Add(squash);
@@ -233,12 +239,21 @@ namespace AvatarBridge
                 _squashStatus.Set("Pick an avatar in step 1 first.", Tone.Warn);
                 return;
             }
-            if (!YapsSquash.Has(_target.transform) && !YapsSquash.Accepted()) return;
-            var settings = YapsSquash.Ensure(_target.transform);
-            _squashStatus.Set(YapsSquash.Has(_target.transform)
-                ? $"Selected on \"{settings.name}\" in the Inspector: tune it, or change the parts and rebuild."
-                : $"Selected on \"{settings.name}\" in the Inspector: check the parts, then press Build.", Tone.Info);
+            var root = _target.transform;
+            if (!YapsSquash.Has(root) && !YapsSquash.Accepted()) return;
+            bool fresh = YapsSquash.SettingsOf(root) == null;
+            var settings = YapsSquash.Ensure(root);
+            // Parts the bone names find go straight on; without any, the component asks for them.
+            if (fresh && YapsSquash.NamedPairs(root, out _).Count > 0)
+            {
+                string said = YapsSquash.Build(root, out bool ok);
+                _squashStatus.Set(ok ? said + " Test and tune it on the YAPS Squash component, selected in the Inspector." : said, ok ? Tone.Good : Tone.Warn);
+            }
+            else _squashStatus.Set(YapsSquash.Has(root)
+                ? $"Selected on \"{settings.name}\" in the Inspector: test and tune it, or change the parts and rebuild."
+                : $"Selected on \"{settings.name}\" in the Inspector: pick the bones or paint a patch, then press Squash these parts.", Tone.Info);
             YapsSquash.Show(settings);
+            ShowSquashState();
         }
 
         void RemoveSquash()
@@ -266,9 +281,18 @@ namespace AvatarBridge
         void ShowSquashState()
         {
             if (_squashState == null) return;
-            if (_target == null) { _squashState.Set("Pick an avatar in step 1 to see whether it has squash.", Tone.Info); return; }
+            if (_target == null)
+            {
+                _squashState.Set("Pick an avatar in step 1 to see whether it has squash.", Tone.Info);
+                if (_squashRemove != null) _squashRemove.style.display = DisplayStyle.None;
+                return;
+            }
             string state = YapsSquash.Status(_target.transform, out var tone);
             _squashState.Set(state, tone);
+            var t = _target.transform;
+            if (_squashAdd != null) _squashAdd.text = YapsSquash.SettingsOf(t) != null ? "Open squash" : "Add squash";
+            if (_squashRemove != null)
+                _squashRemove.style.display = YapsSquash.SettingsOf(t) != null || YapsSquash.Has(t) || YapsSquash.Worn(t) > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         // Props, the legacy channel, the scene view and tidying: used now and then, so collapsed.

@@ -641,6 +641,22 @@ give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The ga
 (frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
 hitches past the 0.1 s stale limit reset the mass.
 
+### 67. The squash setup, simple. Joe, 2026-11-29: "Just choose bone, put squish on it." A tester on 5.0.3 got lost. BUILT on dev the same day, in game owed
+
+- What went wrong: the name search missed two breast bones, picking others meant a flat bone
+  list, the Test button needed the Avatar Tester (not in YAPS alone), build came after testing,
+  and a wall of red animator errors followed the build.
+- Now: step 1 is a left and right bone per pair (filled from the names, any bone pickable),
+  **Paint a patch instead** for skin with no bone, and **Squash these parts** right under them.
+  Step 2 tests in the Scene view or Play mode on the component itself, main knobs up front, the
+  rest under More settings. The card's **Add squash** squashes at once when the names find parts.
+- The red errors: Unity logs each transition naming a missing parameter whenever a changed
+  controller is built, and `animationClips` built it. `RunnableClips` reads the states instead
+  (SquashQuietControllerTest, FAIL before, PASS after). The other `animationClips` reads run once
+  per build or conversion, not on a redraw; left as they are.
+- **Left:** a single part from one bone (a belly) is paint-only; the bone list takes pairs. And a
+  test object the wearer can walk into is the test hand for now.
+
 ### 66. The partner's hips press the butt. Joe, 2026-11-29, from a reference video: "I want squash to be able to do that". QUEUED, not started
 The video: a butt hit from behind; the partner's hips and thighs flatten the cheeks, which bulge out
 round the contact, the cheeks press each other and part round the shaft, a hand on the hip sinks

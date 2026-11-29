@@ -81,15 +81,25 @@ namespace AvatarBridge
         }
 
         static bool Sided(Transform t) => Soft.IsMatch(t.name) && Side.IsMatch(t.name);
+        // A pair's name: its first bone's with the side taken out.
+        internal static string PairName(Transform t) => t == null ? "?" : Side.Replace(t.name, "").Trim(' ', '_', '.');
 
-        // Skinned chain roots naming a side, paired by name with the side taken out. Skinned,
-        // so a cloth or collider object named after its chain does not pair up as well; a side,
-        // so a root both parts hang from is not taken for one of them.
         static List<List<Transform>> Pairs(Transform root, out string none)
         {
             var picked = SettingsOf(root)?.partBones;
             if (picked != null && picked.Count > 0) return Picked(root, picked, out none);
-            var skinned = new HashSet<Transform>(root.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(t => t != null));
+            return NamedPairs(root, out none);
+        }
+
+        // Chain roots naming a side, paired by name with the side taken out. On the skin's bones
+        // or above them, so a cloth or collider object named after its chain does not pair up as
+        // well, while a root that only holds its weighted children still counts; a side, so a
+        // root both parts hang from is not taken for one of them.
+        internal static List<List<Transform>> NamedPairs(Transform root, out string none)
+        {
+            var skinned = new HashSet<Transform>();
+            foreach (var bone in root.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones))
+                for (var t = bone; t != null && t != root && skinned.Add(t); t = t.parent) { }
             var found = skinned
                 .Where(t => Sided(t) && (t.parent == null || !Sided(t.parent)))
                 .GroupBy(t => Side.Replace(t.name, "").ToLowerInvariant())
@@ -102,7 +112,7 @@ namespace AvatarBridge
 
         // The component's hand-picked bones, two to a pair in list order, each pair ordered by side
         // as the name search orders it.
-        static List<List<Transform>> Picked(Transform root, List<Transform> picked, out string none)
+        internal static List<List<Transform>> Picked(Transform root, List<Transform> picked, out string none)
         {
             none = picked.Any(t => t == null) ? "a picked part bone is empty"
                 : picked.Count % 2 != 0 ? "picked part bones come in pairs, one each side, and one is alone"
@@ -140,6 +150,8 @@ namespace AvatarBridge
         internal static bool Live(Transform root) => LiveForTest ?? SettingsOf(root)?.liveTissue ?? false;
         // Harnesses: on keeps the corpus and the jelly probes measuring the live tissue.
         internal static bool? LiveForTest;
+        // Probes: each side of a pair baked on its own, never read from its twin.
+        internal static bool BakeBothSidesForTest;
 
         // The avatar a component belongs to, wherever under it the component sits.
         public static Transform RootOf(YapsSquashSettings s) => s != null ? YapsNativeBuilder.AvatarRoot(s.transform) : null;
@@ -329,7 +341,9 @@ namespace AvatarBridge
             if (!Has(root))
             {
                 int left = Worn(root);
-                if (left == 0) return "Not built yet.";
+                if (left == 0) return SettingsOf(root) != null
+                    ? "Not on yet: press Squash these parts in step 1 of the YAPS Squash component."
+                    : "Not built yet.";
                 tone = Tone.Warn;
                 return $"Not built, but {(left == 1 ? "a layer or toggle is" : left + " layers and toggles are")} still on squash copies " +
                        "from a build deleted by hand: Remove squash puts them back on their own materials.";
@@ -1624,6 +1638,12 @@ namespace AvatarBridge
             var fill = Twins(body.at, Mirrored, 0.05f, twins);
             var mesh = body.smr.sharedMesh;
             var tris = mesh.triangles;
+            // A skin mirrored by its bones' scale is drawn with its faces wound the other way in the
+            // world, so the bake would read it as inside out: rewound here.
+            var bind = mesh.bindposes;
+            int firm = Array.FindIndex(body.weights, w => w.weight0 > 0f && w.boneIndex0 < bind.Length && body.bones[w.boneIndex0] != null);
+            if (firm >= 0 && (body.bones[body.weights[firm].boneIndex0].localToWorldMatrix * bind[body.weights[firm].boneIndex0]).determinant < 0f)
+                for (int t = 0; t < tris.Length; t += 3) (tris[t + 1], tris[t + 2]) = (tris[t + 2], tris[t + 1]);
             var welds = Welds(mesh);
             var bake = new SoftBake();
             int depths = YapsSoftBody.Depths.Length, entries = YapsSoftBody.Ways * depths;
@@ -1659,7 +1679,7 @@ namespace AvatarBridge
                 // A pair whose two sides mirror each other is pressed on its first side only, half
                 // the presses, and the second side's skin reads its twin's row, half the table.
                 var ofPair = Enumerable.Range(0, share.Length).Where(v => share[v].x + share[v].y > 0f).ToArray();
-                bool mirrors = ofPair.Length > 0 && ofPair.Count(v => twins[v] >= 0) >= 0.95f * ofPair.Length;
+                bool mirrors = !BakeBothSidesForTest && ofPair.Length > 0 && ofPair.Count(v => twins[v] >= 0) >= 0.95f * ofPair.Length;
                 var (moves, turns, said) = YapsSoftBody.Bake(body.at, tris, welds, share, parts[m0].centre, parts[m0 + 1].centre, parts[m0].reach,
                     U, O, U * bake.below[i], (j, w) => Extent(m0 + j, w), mirrors ? fill : null, A);
                 log.Add($"{parts[m0].name}/{parts[m0 + 1].name} soft body: {said}" +
@@ -2346,7 +2366,7 @@ namespace AvatarBridge
                     return;
                 }
                 ctx.Report.Converted(Category, "Soft parts squash against each other and against hands",
-                    said + ". Tune it on the YAPS Squash component on the converted avatar, and test it in the Avatar Tester");
+                    said + ". Test and tune it in step 2 of the YAPS Squash component on the converted avatar");
                 if (ctx.MergedController != null) FollowSwaps(root, ctx.MergedController.animationClips, folder, ctx.Report);
                 Lap("FollowSwaps");
                 var (on, refused) = Live(root)

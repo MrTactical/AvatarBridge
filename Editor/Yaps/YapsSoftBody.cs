@@ -382,7 +382,7 @@ namespace AvatarBridge
             foreach (var kv in id)
                 if (kv.Key < layer && id.TryGetValue(kv.Key + layer, out int other)) { pairList.Add(kv.Value); pairList.Add(other); }
             pairs = pairList.ToArray();
-            log = $"tissue {nx}x{ny}x{nz} cubes of {h * 100f:0.0} cm, {cubes.Count} inside, {n} particles, {inv.Count(w => w > 0f)} free";
+            log = $"tissue {nx}x{ny}x{nz} cubes of {h * 100f:0.0} cm, {cubes.Count} inside, {n} particles, {inv.Count(w => w > 0f)} free, {solid.Length / 3} of {bodyTris.Length / 3} faces facing out, {bins.Count(b => b != null)} columns crossed";
         }
 
         // Greedy colouring: each item, its k particles in ids (negative for none), goes in the
@@ -428,7 +428,8 @@ namespace AvatarBridge
         }
 
         // The skin's separate pieces, welded where a seam splits them, and the faces of those that
-        // face out. Unity winds front faces clockwise, so a piece facing out sums negative.
+        // face out: they sum positive (measured on Unity's own sphere). Read as negative, every body
+        // was dropped and its tissue baked empty. A mirrored skin comes in rewound by the caller.
         static int[] Outward(Vector3[] at, int[] tris, Vector3 mid)
         {
             var weld = new Dictionary<Vector3Int, int>();
@@ -457,7 +458,7 @@ namespace AvatarBridge
                 Vector3 a = at[tris[t]] - mid, b = at[tris[t + 1]] - mid, d = at[tris[t + 2]] - mid;
                 volume[c] = (volume.TryGetValue(c, out double v) ? v : 0) + Vector3.Dot(a, Vector3.Cross(b, d)) / 6.0;
             }
-            return Enumerable.Range(0, tris.Length / 3).Where(t => volume[Find(tris[3 * t])] <= 0)
+            return Enumerable.Range(0, tris.Length / 3).Where(t => volume[Find(tris[3 * t])] >= 0)
                 .SelectMany(t => new[] { tris[3 * t], tris[3 * t + 1], tris[3 * t + 2] }).ToArray();
         }
 

@@ -1,7 +1,7 @@
-// The YAPS Squash inspector, in steps: parts and region painter, knobs (written straight to the
-// build's materials), build last. The preview runs from the Avatar Tester alone (a copy here read
-// as a second preview): another player's hands, written into the client's globals, press the
-// parts. Edit mode runs no cloth, so the preview also swings the rests.
+// The YAPS Squash inspector, in two steps: pick the parts and squash them, then test and tune.
+// Built first, so step 2 has something to press; the knobs write straight to the build's
+// materials. The preview runs here, and the Avatar Tester's squash section drives the same one.
+// Edit mode runs no cloth, so the preview also swings the rests.
 #if CVR_CCK_EXISTS
 using System.Linq;
 using ABI.CCK.Components;
@@ -24,7 +24,6 @@ namespace AvatarBridge
         // Kept across redraws, so a stroke in progress and the overlay survive them; gone with
         // the inspector.
         YapsSquashPainter _painter;
-        bool _pickBones;
 
         void OnDisable()
         {
@@ -35,7 +34,7 @@ namespace AvatarBridge
         static readonly System.Collections.Generic.Dictionary<string, string> FoldSummaries = new System.Collections.Generic.Dictionary<string, string>
         {
             { "How it gives", "how far it flattens and where the volume goes" },
-            { "The pair", "whether the two meet in the middle, on by default" },
+            { "The pair", "how far the two spill into each other" },
             { "What presses it", "arms, hands, plugs and cloth" },
             { "Live tissue", "jiggle on top of the squash, experimental, off by default" },
         };
@@ -43,9 +42,9 @@ namespace AvatarBridge
         // Inside each fold: what it is and how to see it, which the header alone never said.
         static readonly System.Collections.Generic.Dictionary<string, string> FoldHints = new System.Collections.Generic.Dictionary<string, string>
         {
-            { "How it gives", "How a part answers any press: how flat it goes and how wide it spreads to keep its volume. See it in the Avatar Tester with Squeeze or the test hand." },
-            { "The pair", "With Meet on, a part swung or pushed into a still partner keeps its round front and pushes the partner aside by as much as it pushed in, the partner taking a rounded hollow where they still meet. Pushed alike from both sides, the two press flat against each other, swelling out round the contact. With Meet off, what overlaps passes through. See it in the Avatar Tester: Squeeze presses from both sides, and in Play mode Push one in shoves one part into the other." },
-            { "What presses it", "What dents the parts besides each other, each with its own strength. See hands in the Avatar Tester with the test hand." },
+            { "How it gives", "How a part answers any press: how flat it goes and how wide it spreads to keep its volume. See it with Squeeze or the test hand above." },
+            { "The pair", "How far each part spills into its partner as they press. Meet, above, turns the pair pressing each other on or off; off, what overlaps passes through. See it above: Squeeze presses from both sides, and in Play mode Push one in shoves one part into the other." },
+            { "What presses it", "What dents the parts besides each other, each with its own strength. See hands with the test hand above." },
             { "Live tissue", "Off, the squash works alone: the parts press against each other, hands and cloth, and swing only with the avatar's own physics. " +
                              "On (experimental), they also jiggle, ripple and hold a grip, and the settings below appear once it is built. " +
                              "Twitch adds a menu toggle whose every flip kicks the jiggle; Grip slides lets a hand that grabs the skin stroke along it, the grip going with the hand. " +
@@ -57,6 +56,8 @@ namespace AvatarBridge
         };
 
         static readonly string[] HereNotKnobs = { "partBones", "leaveAlone" };
+        // In sight in step 2; the rest folds under More settings.
+        static readonly string[] Main = { "strength", "meet", "othersHands", "liveTissue" };
         static readonly string[] JellyOnly = { "twitch", "twitchSize", "gripSlides", "otherColliders", "probeMarkers" };
         // Only the squash's dent reads these; once the live tissue is built it takes over, so
         // shown there, "0 leaves them out" left the wearer's arms pressing.
@@ -94,6 +95,61 @@ namespace AvatarBridge
 
         void RebuildLater() => _root?.schedule.Execute(Rebuild);
 
+        // One row a pair, a bone each side, showing what the bone names found until one is
+        // changed: a flat list read as loose bones, and an empty one as a job left.
+        VisualElement PairPicker(YapsSquashSettings s, Transform root, params VisualElement[] beside)
+        {
+            var box = new VisualElement();
+            var named = YapsSquash.NamedPairs(root, out _);
+            bool own = s.partBones.Count > 0;
+            var bones = own ? s.partBones : named.SelectMany(p => p.Take(2)).ToList();
+            if (bones.Count == 0) bones = new System.Collections.Generic.List<Transform> { null, null };
+            if (bones.Count % 2 == 1) bones.Add(null);
+            void Change(string what, System.Action<System.Collections.Generic.List<Transform>> edit)
+            {
+                Undo.RecordObject(s, what);
+                if (!own) s.partBones.AddRange(bones);
+                edit(s.partBones);
+                EditorUtility.SetDirty(s);
+                RebuildLater();
+            }
+            var pairs = YapsSquash.Picked(root, bones, out string wrong);
+            string names = string.Join(", ", pairs.Select(p => YapsSquash.PairName(p[0]) + " pair"));
+            if (bones.Any(b => b == null))
+                box.Add(BridgeElements.Notice(Tone.Warn, own || named.Count > 0
+                    ? "Set the bone each side hangs from, for every pair."
+                    : "No breast or butt bone found by name. Set the bone each side hangs from, or paint a patch."));
+            else if (wrong != null)
+                box.Add(BridgeElements.Notice(Tone.Warn, char.ToUpper(wrong[0]) + wrong.Substring(1) + "."));
+            else
+                box.Add(BridgeElements.Notice(Tone.Good, own
+                    ? $"Squashing {names}, picked by hand."
+                    : $"Found from the bone names: {names}. Change a bone below if one is wrong."));
+            for (int i = 0; 2 * i < bones.Count; i++)
+            {
+                int at = 2 * i;
+                var pair = new BridgeElements.Card($"Pair {i + 1}", bones[at] != null ? YapsSquash.PairName(bones[at]) : "not set", true).Nested();
+                box.Add(pair);
+                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Left", bones[at], t => Change("Pick squash bone", b => b[at] = t),
+                    "The bone the left part hangs from: the top of its chain."));
+                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Right", bones[at + 1], t => Change("Pick squash bone", b => b[at + 1] = t),
+                    "The bone the right part hangs from: the top of its chain."));
+                pair.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Remove this pair",
+                    () => Change("Remove squash pair", b => b.RemoveRange(at, 2)))));
+            }
+            var buttons = new System.Collections.Generic.List<VisualElement>
+            {
+                BridgeElements.Btn("Add a pair", () => Change("Add squash pair", b => { b.Add(null); b.Add(null); }),
+                    "Two empty bones: set the left and right part of anything that comes in two, such as thighs."),
+            };
+            buttons.AddRange(beside);
+            if (own && named.Count > 0)
+                buttons.Add(BridgeElements.Btn("Back to bone names", () => Change("Clear squash bones", b => b.Clear()),
+                    "Forget the picked bones and squash what the bone names find."));
+            box.Add(BridgeElements.ButtonRow(buttons.ToArray()));
+            return box;
+        }
+
         static string LeftAlone(int n) => n == 0 ? "none" : BridgeElements.Count(n, "material", "materials");
 
         void Rebuild()
@@ -107,44 +163,38 @@ namespace AvatarBridge
             var root = YapsSquash.RootOf(settings);
             bool built = YapsSquash.Has(root);
             bool painted = settings.pairs.Count > 0;
+            bool playing = Application.isPlaying;
             // The build's state, as every window shows it, naming what a rebuild is for.
             string status = YapsSquash.Status(root, out var statusTone);
             bool needed = !built || statusTone == Tone.Warn;
 
             _root.Add(BridgeElements.Banner("Squash",
-                !built ? "not built yet: work down the steps, then Build at the bottom"
-                : needed ? "needs a rebuild: the last step says why" : "up to date",
-                built ? "built" : "not built"));
+                !built ? "not on yet: pick the parts and squash them in step 1"
+                : needed ? "needs a rebuild: step 1 says why" : "on: test and tune it in step 2",
+                built ? "on" : "off"));
             var body = new VisualElement();
             body.AddToClassList("ab-scroll");
             _root.Add(body);
             body.Add(BridgeElements.Notice(Tone.Info, YapsInspectorStyle.InertComponentNote));
             body.Add(BridgeElements.Notice(Tone.Bad, YapsSquash.Experimental));
 
-            // Top to bottom in the order of the work, building last as in the other windows:
-            // what squashes, how it feels, then build.
-            var parts = new BridgeElements.Card("Which parts squash").Step(1, 3);
+            // The parts, and right under them the button that squashes them: built first, so
+            // step 2 has something to press.
+            var parts = new BridgeElements.Card("Pick the parts").Step(1, 2);
             body.Add(parts);
-            // One step whatever the parts come from: two steps contradicted each other.
-            bool picked = settings.partBones.Count > 0;
-            // Always open, so what squashes shows on the body before anything is pressed.
             if (_painter == null) _painter = YapsSquashPainter.For(root.gameObject, RebuildLater);
             if (painted)
-                parts.Body.Add(BridgeElements.Hint($"Squashing {string.Join(" and ", settings.pairs.Select(p => p.name))}, painted on \"{(settings.body != null ? settings.body.name : "?")}\"."));
-
-            // The painter lives here: a step in another window was a lost step.
-            if (picked || _pickBones) _painter.Panel(parts.Body);
-            else _painter.Panel(parts.Body, BridgeElements.Btn("Pick bones instead", () => { _pickBones = true; RebuildLater(); },
-                "Pick by hand the bones of anything that comes in two: cheeks, thighs."));
-
-            // In sight only while it decides something: two empty lists read as two jobs left.
-            if (picked || (_pickBones && !painted))
             {
-                if (painted) parts.Body.Add(BridgeElements.Hint("The painting wins, so these bones are not used."));
-                var bones = new PropertyField(serializedObject.FindProperty("partBones"), "Part bones");
-                // The line above names the source, so it follows the list.
-                bones.TrackPropertyValue(serializedObject.FindProperty("partBones"), p => RebuildLater());
-                parts.Body.Add(bones);
+                parts.Body.Add(BridgeElements.Hint($"Squashing the patches painted on \"{(settings.body != null ? settings.body.name : "?")}\". " +
+                                                   "They replace the bones; Start over below goes back to them."));
+                _painter.Panel(parts.Body);
+            }
+            else
+            {
+                var paint = BridgeElements.Btn("Paint a patch instead", _painter.StartPair,
+                    "For skin with no bone of its own to pick: paint it on the body in the Scene view. A painted patch replaces the bones.");
+                paint.SetEnabled(!playing);
+                parts.Body.Add(PairPicker(settings, root, paint));
             }
 
             // Needs a rebuild like the parts, so it sits here and not with the knobs.
@@ -157,25 +207,62 @@ namespace AvatarBridge
             leaveField.TrackPropertyValue(leaveProp, p => leave.SetSummary(LeftAlone(p.arraySize)));
             leave.Body.Add(leaveField);
 
-            // The knobs here, the testing in the Avatar Tester: a knob shows nothing until something
-            // presses, so the way there comes first in the card.
-            var feel = new BridgeElements.Card("Tune how it feels").Step(2, 3);
-            body.Add(feel);
-            bool testing = YapsSquashPreview.On == settings;
-            if (Application.isPlaying) feel.Body.Add(BridgeElements.Notice(Tone.Info, "Knobs moved in Play mode go back when it ends, as every component's do."));
-            var test = BridgeElements.Btn(testing ? "Show the Avatar Tester" : "Test in the Avatar Tester", () =>
+            parts.Section(built ? "Squash" : "Squash them");
+            if (built) parts.Body.Add(BridgeElements.Notice(statusTone, status));
+            parts.Body.Add(BridgeElements.Hint(!built
+                ? "Measures the parts above and patches every layer over them. Shaders already carrying YAPS keep theirs."
+                : "Rebuild after the parts change, the body or its bones change, an outfit is added, or YAPS is updated. The line above says when."));
+            void Run()
             {
-                YapsSquashPreview.Test(settings);
+                // The build swaps the materials the preview writes to, so it stops and starts again.
+                bool was = YapsSquashPreview.On == settings;
+                YapsSquashPreview.Stop();
+                if (_painter != null && _painter.IsPainting) _painter.SetPainting(false);
+                _said = YapsSquash.Build(root, out bool ok);
+                if (ok && was) YapsSquashPreview.Start(settings);
+                else if (ok) _said += " Press it in step 2.";
+                _saidTone = ok ? Tone.Good : Tone.Warn;
                 RebuildLater();
-            }, built ? (YapsSquashPreview.Jellied(root) ? "Opens the Avatar Tester on this avatar with the squash preview running. The live tissue presses in Play mode only: Squeeze and the test hand press it there." : "Opens the Avatar Tester on this avatar with the squash preview running: Squeeze, Bounce and the test hand press it there.") : "Build first");
-            test.SetEnabled(built);
-            feel.Body.Add(BridgeElements.ButtonRow(test));
-            feel.Body.Add(BridgeElements.Hint(testing
-                ? "Knobs write to the materials as you move them, no rebuild, and show on the Avatar Tester's preview."
-                : built ? "Knobs write to the materials as you move them, no rebuild. Test them in the Avatar Tester to see them."
-                : "Knobs set now are used by the build. Build in step 3, then test it in the Avatar Tester."));
+            }
+            // Standing out only when it is needed: always primary, it read as a step left undone.
+            if (needed) parts.Body.Add(new BridgeElements.PrimaryButton(built ? "Rebuild the squash" : "Squash these parts", Run));
+            else parts.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Rebuild the squash", Run, "Up to date, so nothing changes unless something above did.")));
+            if (_said != null) parts.Body.Add(BridgeElements.Notice(_saidTone, _said));
+            // Also a build whose objects were deleted by hand, its copies still worn.
+            if (built || YapsSquash.Worn(root) > 0)
+                parts.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Remove the squash", () =>
+                {
+                    YapsSquashPreview.Stop();
+                    bool removed = YapsSquash.Strip(root, YapsSwapFollow.RunnableClips(root));
+                    _said = removed ? "Squash removed. Every layer and toggle is back on its own material; the parts and knobs stay for the next build."
+                        : YapsNativeBuilder.NotInPlayMode;
+                    _saidTone = removed ? Tone.Good : Tone.Warn;
+                    RebuildLater();
+                }, null, ButtonKind.Danger)));
 
-            // Fields in declaration order, a fold per [Header]. The regions are hidden.
+            // Pressing it here, in the Scene view or in Play mode, with the knobs under the
+            // controls: a knob shows nothing until something presses.
+            var test = new BridgeElements.Card("Test and tune").Step(2, 2);
+            body.Add(test);
+            if (!built) test.Body.Add(BridgeElements.Hint("Squash the parts in step 1 first. Then press them here, in the Scene view or in Play mode, where the cloth swings."));
+            else
+            {
+                var play = BridgeElements.Btn(playing ? "Leave Play mode" : "Test in Play mode", () =>
+                {
+                    if (playing) EditorApplication.isPlaying = false;
+                    else YapsSquashPreview.PlayTest(settings);
+                }, playing ? null : "Enters Play mode with the preview running, so the cloth swings and stretches while it is pressed.");
+                YapsSquashPreview.Controls(test.Body, settings, RebuildLater).Add(play);
+            }
+            if (playing) test.Body.Add(BridgeElements.Notice(Tone.Info, "Knobs moved in Play mode go back when it ends, as every component's do."));
+            test.Body.Add(BridgeElements.Hint(built
+                ? "Knobs write to the materials as you move them, no rebuild."
+                : "Knobs set now are used when it is squashed."));
+
+            // Fields in declaration order: the main ones here, the rest a fold per [Header]
+            // under More settings. The regions are hidden.
+            var more = new BridgeElements.Card("More settings", "how it gives, the pair, what presses it, live tissue", false)
+                .Nested().Remember("Yaps.Squash.More");
             var it = serializedObject.GetIterator();
             it.NextVisible(true);   // m_Script
             BridgeElements.Card fold = null;
@@ -190,61 +277,30 @@ namespace AvatarBridge
                 var field = typeof(YapsSquashSettings).GetField(it.name);
                 if (field?.GetCustomAttributes(typeof(HeaderAttribute), false).FirstOrDefault() is HeaderAttribute h) header = h.header;
                 if (!jellied && JellyOnly.Contains(it.name) || jellied && DentOnly.Contains(it.name)) continue;
+                if (Main.Contains(it.name))
+                {
+                    test.Body.Add(YapsInspectorStyle.Field(it.Copy(), field));
+                    continue;
+                }
                 if (header != null)
                 {
                     FoldSummaries.TryGetValue(header, out string summary);
                     fold = new BridgeElements.Card(header, summary, fold == null).Nested().Remember("Yaps.Squash." + header);
-                    feel.Body.Add(fold);
+                    more.Body.Add(fold);
                     if (FoldHints.TryGetValue(header, out string hint)) fold.Body.Add(BridgeElements.Hint(hint));
                     header = null;
                 }
-                (fold != null ? fold.Body : feel.Body).Add(YapsInspectorStyle.Field(it.Copy(), field));
+                (fold != null ? fold.Body : more.Body).Add(YapsInspectorStyle.Field(it.Copy(), field));
             }
+            test.Body.Add(more);
 
-            if (jellied) feel.Body.Add(EachPart(settings, root));
+            if (jellied) more.Body.Add(EachPart(settings, root));
 
             var animate = new BridgeElements.Card("Animate it", "turn it off or change it from a toggle", false).Nested();
-            feel.Body.Add(animate);
+            more.Body.Add(animate);
             animate.Body.Add(BridgeElements.Hint(
                 "Key these under each renderer the squash reaches ▸ Material, on all of them alike: a layer left squashing over skin that is not comes apart from it. A .x, .y or .z is one part of a four-part value: keep all four curves the Animation window adds, the others at the values the build set. Keyed alone, Unity sets the other three to 0, and on the live tissue that tears the skin."));
             animate.Body.Add(BridgeElements.Code(jellied ? AnimatableJelly : Animatable));
-
-            var build = new BridgeElements.Card(built ? "Rebuild" : "Build").Step(3, 3);
-            body.Add(build);
-            if (built) build.Body.Add(BridgeElements.Notice(statusTone, status));
-            build.Body.Add(BridgeElements.Hint(!built
-                ? "Measures the parts and patches every layer over them. Shaders already carrying YAPS keep theirs."
-                : "A rebuild is needed after step 1 changes, the body or its bones change, an outfit is added, or YAPS is updated. The line above says when; a preview running in the Avatar Tester carries on after it."));
-            void Run()
-            {
-                // The build swaps the materials the preview writes to, so it stops and starts again.
-                bool was = YapsSquashPreview.On == settings;
-                YapsSquashPreview.Stop();
-                if (_painter != null && _painter.IsPainting) _painter.SetPainting(false);
-                _said = YapsSquash.Build(root, out bool ok);
-                if (ok && was) YapsSquashPreview.Start(settings);
-                else if (ok) _said += " Test it in the Avatar Tester from step 2.";
-                _saidTone = ok ? Tone.Good : Tone.Warn;
-                RebuildLater();
-            }
-            // Standing out only when it is needed: always primary, it read as a step left undone.
-            if (needed) build.Body.Add(new BridgeElements.PrimaryButton(built ? "Rebuild the squash" : "Build the squash", Run));
-            else build.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Rebuild the squash", Run, "Up to date, so nothing changes unless something above did.")));
-            if (_said != null) build.Body.Add(BridgeElements.Notice(_saidTone, _said));
-            // Also a build whose objects were deleted by hand, its copies still worn.
-            if (built || YapsSquash.Worn(root) > 0)
-            {
-                build.Section("Remove");
-                build.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Remove the squash", () =>
-                {
-                    YapsSquashPreview.Stop();
-                    bool removed = YapsSquash.Strip(root, YapsSwapFollow.RunnableClips(root));
-                    _said = removed ? "Squash removed. Every layer and toggle is back on its own material; the knobs stay for the next build."
-                        : YapsNativeBuilder.NotInPlayMode;
-                    _saidTone = removed ? Tone.Good : Tone.Warn;
-                    RebuildLater();
-                }, null, ButtonKind.Danger)));
-            }
 
             _root.Bind(serializedObject);
             // No undo record on the materials: the component owns the values and its own undo
@@ -265,7 +321,7 @@ namespace AvatarBridge
             var card = new BridgeElements.Card("Each part", worn.Count == 1 ? "one part, its own preset" : $"{worn.Count} parts, a preset each", false)
                 .Nested().Remember("Yaps.Squash.EachPart");
             card.Body.Add(BridgeElements.Hint("Each part on the live tissue has its own feel. Pick a preset for what it is, then move any knob off it: 1 is the feel the breasts were tuned on, 2 twice that. " +
-                                              "Live, no rebuild. In Play mode, press it with the Avatar Tester to feel the change."));
+                                              "Live, no rebuild. In Play mode, press it with the controls above to feel the change."));
             var feels = serializedObject.FindProperty("feels");
             foreach (var part in worn)
             {
@@ -338,13 +394,13 @@ namespace AvatarBridge
         internal static bool Jellied(Transform root) =>
             root != null && root.GetComponentsInChildren<Transform>(true).Any(t => t.name.StartsWith("Jelly Region"));
 
-        // The preview's controls, for the Avatar Tester's squash section.
+        // The preview's controls, in the inspector and the Avatar Tester's squash section.
         // Returns the Preview button's row, so a caller can put its own buttons beside it.
         public static VisualElement Controls(VisualElement into, YapsSquashSettings settings, System.Action refresh)
         {
             bool built = YapsSquash.Has(YapsSquash.RootOf(settings));
             into.Add(Application.isPlaying
-                ? BridgeElements.Hint("The cloth is real in Play mode: move the avatar (Jump or Shake in the Avatar Tester) and it swings and stretches. Push one in shoves one part of the first pair into the other; Squeeze and the test hand press it as another player's hands would.",
+                ? BridgeElements.Hint("The cloth is real in Play mode: move the avatar and it swings and stretches. Push one in shoves one part of the first pair into the other; Squeeze and the test hand press it as another player's hands would.",
                     "Drag the hand with its handle in the scene view; it moves with the avatar. Pause Play mode to hold the cloth still while it presses. " +
                     "The Move tool cannot push a part in Play mode: the cloth puts its bones back every frame.")
                 : Jellied(YapsSquash.RootOf(settings))
@@ -353,7 +409,7 @@ namespace AvatarBridge
                     "Squeeze is another player's two hands pushing each pair together from outside, the test hand one more you drag. " +
                     "Edit mode runs no physics, so Bounce stands in for the swing a jump gives. In game the same knobs answer real hands."));
             bool on = On == settings;
-            var preview = BridgeElements.Btn(on ? "Stop the preview" : "Preview", () =>
+            var preview = BridgeElements.Btn(on ? "Stop testing" : "Test in the Scene view", () =>
             {
                 if (On == settings) Stop(); else Start(settings);
                 refresh();
@@ -388,27 +444,32 @@ namespace AvatarBridge
             return row;
         }
 
-        // Reached by name: the add-on can be installed without the public tester.
-        public static void Test(YapsSquashSettings s)
+        // Play mode with the preview on. Entering it reloads this class, so the component is
+        // remembered across that and the preview started again once Play mode has begun.
+        internal static void PlayTest(YapsSquashSettings s)
         {
-            var open = typeof(YapsSquashPreview).Assembly.GetType("AvatarBridge.CckAnimatorTester")
-                ?.GetMethod("OpenFor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-            if (open == null)
-            {
-                Debug.LogError("[YAPS] The Avatar Tester has no OpenFor, so the squash cannot be tested from here. Open it from Tools > Avatar Bridge.");
-                return;
-            }
-            EditorPrefs.SetBool("AvatarBridge.Card.Tester.Physics", true);
-            EditorPrefs.SetBool("AvatarBridge.Card.Tester.Squash", true);
-            if (On != s) Start(s);
-            open.Invoke(null, new object[] { YapsSquash.RootOf(s).GetComponent<ABI.CCK.Components.CVRAvatar>() });
+            SessionState.SetInt(PlayTestKey, s.GetInstanceID());
+            EditorApplication.isPlaying = true;
         }
+
+        const string PlayTestKey = "AvatarBridge.Yaps.Squash.PlayTest";
 
         // Knobs moved in Play mode stay on the materials, which are assets, while the component
         // goes back to its edit mode values when Play ends: the two then disagreed in silence.
         [InitializeOnLoadMethod]
         static void KeepKnobs() => EditorApplication.playModeStateChanged += change =>
         {
+            if (change == PlayModeStateChange.EnteredPlayMode)
+            {
+                int id = SessionState.GetInt(PlayTestKey, 0);
+                SessionState.EraseInt(PlayTestKey);
+                if (id == 0) return;
+                var s = EditorUtility.InstanceIDToObject(id) as YapsSquashSettings ?? Object.FindObjectOfType<YapsSquashSettings>();
+                if (s == null) return;
+                Start(s);
+                YapsSquash.Show(s);
+                return;
+            }
             if (change != PlayModeStateChange.EnteredEditMode) return;
             foreach (var s in Object.FindObjectsOfType<YapsSquashSettings>(true)) YapsSquash.Apply(YapsSquash.RootOf(s));
         };
@@ -700,8 +761,12 @@ namespace AvatarBridge
             var wrist = root.TransformPoint(_wrist);
             var aim = (Nearest(slots, wrist) - wrist).normalized;
             float radius = On.handSize * Tall / 1.6f;
-            Handles.color = YapsInspectorStyle.PlugColour;
-            Handles.DrawWireDisc(wrist + aim * (0.06f * Tall / 1.7f), aim, radius);
+            var palm = wrist + aim * (0.06f * Tall / 1.7f);
+            var colour = YapsInspectorStyle.PlugColour;
+            Handles.color = new Color(colour.r, colour.g, colour.b, 0.35f);
+            Handles.DrawSolidDisc(palm, aim, radius);
+            Handles.color = colour;
+            Handles.DrawWireDisc(palm, aim, radius);
             Handles.DrawLine(wrist, wrist + aim * (0.11f * Tall));
             _wrist = root.InverseTransformPoint(Handles.PositionHandle(wrist, Quaternion.LookRotation(aim)));
         }

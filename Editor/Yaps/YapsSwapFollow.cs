@@ -229,13 +229,7 @@ namespace AvatarBridge.Yaps
             var clips = new List<AnimationClip>();
             if (root == null) return clips;
 
-            void Take(RuntimeAnimatorController runtime)
-            {
-                if (runtime != null && runtime.animationClips != null)
-                {
-                    clips.AddRange(runtime.animationClips.Where(c => c != null));
-                }
-            }
+            void Take(RuntimeAnimatorController runtime) => clips.AddRange(ClipsOf(runtime).Where(c => c != null));
             var avatar = any.GetComponentInParent<CVRAvatar>(true);
             if (avatar != null)
             {
@@ -247,6 +241,53 @@ namespace AvatarBridge.Yaps
                 Take(animator.runtimeAnimatorController);
             }
             return clips.Distinct().ToList();
+        }
+
+        // Read off the states, not animationClips: that builds a changed controller, and Unity
+        // logs every transition naming a parameter the controller lacks, a wall of red after a
+        // build that only added one.
+        static IEnumerable<AnimationClip> ClipsOf(RuntimeAnimatorController runtime)
+        {
+            if (runtime is AnimatorOverrideController over)
+            {
+                var swaps = new Dictionary<AnimationClip, AnimationClip>();
+                var list = new SerializedObject(over).FindProperty("m_Clips");
+                for (int i = 0; list != null && i < list.arraySize; i++)
+                {
+                    var e = list.GetArrayElementAtIndex(i);
+                    if (e.FindPropertyRelative("m_OriginalClip").objectReferenceValue is AnimationClip from
+                        && e.FindPropertyRelative("m_OverrideClip").objectReferenceValue is AnimationClip to)
+                        swaps[from] = to;
+                }
+                return ClipsOf(over.runtimeAnimatorController).Select(c => swaps.TryGetValue(c, out var to) ? to : c);
+            }
+            if (!(runtime is UnityEditor.Animations.AnimatorController controller))
+                return runtime != null ? runtime.animationClips : new AnimationClip[0];
+            var motions = new List<Motion>();
+            var layers = controller.layers;
+            foreach (var layer in layers)
+            {
+                foreach (var state in States(layer.stateMachine)) motions.Add(state.motion);
+                // A synced layer plays its own motions on the states of the layer it follows.
+                if (layer.syncedLayerIndex >= 0 && layer.syncedLayerIndex < layers.Length)
+                    foreach (var state in States(layers[layer.syncedLayerIndex].stateMachine)) motions.Add(layer.GetOverrideMotion(state));
+            }
+            var found = new List<AnimationClip>();
+            for (int i = 0; i < motions.Count; i++)
+            {
+                if (motions[i] is AnimationClip clip) found.Add(clip);
+                else if (motions[i] is UnityEditor.Animations.BlendTree tree) motions.AddRange(tree.children.Select(c => c.motion));
+            }
+            return found;
+        }
+
+        static IEnumerable<UnityEditor.Animations.AnimatorState> States(UnityEditor.Animations.AnimatorStateMachine machine)
+        {
+            if (machine == null) yield break;
+            foreach (var child in machine.states)
+                if (child.state != null) yield return child.state;
+            foreach (var sub in machine.stateMachines)
+                foreach (var state in States(sub.stateMachine)) yield return state;
         }
 
 

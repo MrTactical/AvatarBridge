@@ -505,7 +505,7 @@ namespace AvatarBridge
             return true;
         }
 
-        void StartPair()
+        internal void StartPair()
         {
             AddPair(false);
             if (Regions != null && Regions.pairs.Count > 0) SetPainting(true);

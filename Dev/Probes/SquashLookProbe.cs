@@ -42,6 +42,8 @@ namespace AvatarBridge.Regression
                 {
                     s.liveTissue = false;
                     YapsSquash.LiveForTest = false;
+                    // -slBothSides: each side baked on its own instead of read mirrored from its twin.
+                    YapsSquash.BakeBothSidesForTest = Environment.GetCommandLineArgs().Contains("-slBothSides");
                     string said = YapsSquash.Add(root, YapsNativeBuilder.OutputRoot + "/SquashLook", out bool built);
                     typeof(YapsSquash).GetMethod("BakeIfDented", BindingFlags.NonPublic | BindingFlags.Static)?.Invoke(null, new object[] { root });
                     Debug.Log($"[SquashLook] built {built}: {said}");
@@ -100,21 +102,47 @@ namespace AvatarBridge.Regression
                         ("straight", mid + outward * dist),
                         ("three-quarter", mid + (outward * 0.6f + side * 0.6f + Vector3.up * 0.35f).normalized * dist),
                     };
+                    void Shoot(string name, Vector3 at)
+                    {
+                        tick.Invoke(null, null);
+                        cam.transform.position = at;
+                        cam.transform.LookAt(mid);
+                        cam.Render();
+                        RenderTexture.active = rt;
+                        var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                        RenderTexture.active = null;
+                        File.WriteAllBytes(Path.Combine(outDir, name + ".jpg"), tex.EncodeToJPG(85));
+                        UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    // Other players' hands pressing from outside.
                     foreach (var (view, at) in views)
                         foreach (float squeeze in new[] { 0f, 0.5f, 1f })
                         {
                             YapsSquashPreview.Squeeze = squeeze;
-                            tick.Invoke(null, null);
-                            cam.transform.position = at;
-                            cam.transform.LookAt(mid);
-                            cam.Render();
-                            RenderTexture.active = rt;
-                            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-                            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-                            RenderTexture.active = null;
-                            File.WriteAllBytes(Path.Combine(outDir, $"pair{pair}_{view}_squeeze{squeeze:0.0}.jpg"), tex.EncodeToJPG(85));
-                            UnityEngine.Object.DestroyImmediate(tex);
+                            Shoot($"pair{pair}_{view}_squeeze{squeeze:0.0}", at);
                         }
+                    // The parts' own bones swung into each other, as cloth does in game: each part's
+                    // chain root turned so its follow moves toward the partner by a share of the gap.
+                    YapsSquashPreview.Squeeze = 0f;
+                    var pivots = new[] { a.parent?.parent ?? a.parent, b.parent?.parent ?? b.parent };
+                    var rest = pivots.Select(t => t.rotation).ToArray();
+                    foreach (float into in new[] { 0f, 0.15f, 0.3f })
+                    {
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var f = k == 0 ? a : b;
+                            var partner = k == 0 ? b : a;
+                            pivots[k].rotation = rest[k];
+                            var arm = f.position - pivots[k].position;
+                            var axis = Vector3.Cross(arm, partner.position - f.position);
+                            if (axis.sqrMagnitude < 1e-12f || arm.magnitude < 1e-5f) continue;
+                            // Unity turns left-handed: a positive angle about arm x toward moves the tip away.
+                            pivots[k].Rotate(axis.normalized, -Mathf.Rad2Deg * into * gap / arm.magnitude, Space.World);
+                        }
+                        foreach (var (view, at) in views) Shoot($"pair{pair}_{view}_meet{into:0.00}", at);
+                    }
+                    for (int k = 0; k < 2; k++) pivots[k].rotation = rest[k];
                     Debug.Log($"[SquashLook] pair {pair} ({a.parent?.name}/{b.parent?.name}): gap {100f * gap:0.0} cm, shots from {dist:0.00} m");
                 }
                 YapsSquashPreview.Stop();

@@ -1341,7 +1341,7 @@ bra, a shirt, piercings) moves with it. It costs no synced parameters and uses n
 By default the squash works alone: the parts press against each other, under hands and plugs, and
 swing only with the avatar's own physics (see [the squash alone](#the-squash-alone) below).
 **Live tissue** adds a jiggle on top. It is a switch on the YAPS Squash component, off by default:
-tick *Tune how it feels ▸ Live tissue ▸ **Live Tissue*** and rebuild. On a humanoid avatar the parts
+tick **Live Tissue** in step 2 (*Test and tune*) and rebuild. On a humanoid avatar the parts
 then become live tissue.
 
 **What it does**
@@ -1376,28 +1376,37 @@ simpler squash, which takes two pairs. The report says which.
 
 - **Converting**: tick *Manual options ▸ Opt-ins ▸ Soft parts ▸* **Soft body shape: squash where
   parts press together**.
-- **Already on ChilloutVR**: *Tools ▸ Avatar Bridge ▸ YAPS ▸ Setup*, the **Squash** card, **Set up
-  squash**. It adds a **YAPS Squash** component if the avatar has none and opens it in the
-  Inspector.
+- **Already on ChilloutVR**: *Tools ▸ Avatar Bridge ▸ YAPS ▸ Setup*, the **Squash** card, **Add
+  squash**. It adds a **YAPS Squash** component and, when the bone names find the parts, squashes
+  them at once. Then it shows the component in the Inspector. Once added, the button reads **Open
+  squash**.
 
 The component sits on the bone the parts hang from (the chest for one pair, the hips for two). A
 component on a VRChat avatar carries into its conversion, knobs and regions alike.
 
-**The three steps on the component**
+**The two steps on the component**
 
-**1. Which parts squash**
+**1. Pick the parts**
 
-By default the parts are found by bone name: breast, boob, butt, booty or glute, one each side.
-The step says where the parts come from and colours them on the body in the Scene view.
+- Each pair has a **Left** and a **Right** bone: the bone each side hangs from, the top of its
+  chain. The step starts with what the bone names find (breast, boob, butt, booty or glute, one
+  each side). Change a bone if one is wrong or missing.
+- **Add a pair** adds one for anything else that comes in two, such as thighs. **Remove this pair**
+  takes one out. **Back to bone names** forgets the picked bones.
+- **Paint a patch instead** is for skin with no bone of its own: paint it on the body in the Scene
+  view. Painted patches replace the bones.
+- **Squash these parts** puts the squash on. The step then says whether it is up to date and, if
+  not, why. Rebuild after changing the parts, **Materials left alone**, the body, an outfit, or
+  after updating YAPS.
+- **Remove the squash** puts every layer back on its own material, toggles included, and keeps the
+  parts and knobs. **Remove squash** on the YAPS window's card does the same and also removes the
+  component, with its parts and painted patches (Ctrl+Z brings it back).
 
 <details>
-<summary>Buttons in this step</summary>
+<summary>Painting buttons</summary>
 
 | Button | What it does |
 |---|---|
-| **Pick bones instead** | Opens **Part bones**: pick the bones by hand, two to a pair, one each side, next to each other in the list |
-| **Change these areas** | Starts painting from what the bone names found |
-| **Paint a pair** / **Paint a pair instead** | Starts one empty pair to paint |
 | **Paint in the Scene view** | Opens the brush over the avatar. Ctrl erases, Ctrl+Z undoes a stroke, Esc stops |
 | **Add a pair** | Two sides that press against each other: cheeks, thighs |
 | **Add a part alone** | One side with no partner: a belly, a tail, the back |
@@ -1406,42 +1415,15 @@ The step says where the parts come from and colours them on the body in the Scen
 | **Soften edge** | Feathers the edge, so the squash fades out instead of tearing |
 | **Fill this side from** (**Fill it from** on a part alone) | **The bone** or **The shape key** fills the side for you. A size slider for the part is usually the right skin |
 | **Clear this side** | Empties the side |
-| **Remove the regions** (under **Start over**) | Clears all painting and keeps the knobs |
+| **Remove the regions** (under **Start over**) | Clears all painting, back to the bones, and keeps the knobs |
 
 </details>
 
-- Painted regions win over picked bones.
 - Painting waits for Play mode to end.
 - **Materials left alone** lists layers the squash never touches. They stay still while the skin
   under them moves, so a press can show skin through one.
 - If the body mesh changes (a different vertex count), painted regions are refused and the report
   says so. Paint them again.
-
-**2. Tune how it feels**
-
-Knobs write straight to the materials as you move them. No rebuild.
-
-- **Each part** has a **Preset** (Breasts, Butt, Thighs, Belly, Firm or Custom), guessed from the
-  part's name or bone the first time it is built. It fills five knobs: **Firmness**, **Settle**,
-  **Taut**, **Press depth** and **Slap**. 1 is the feel the breasts were tuned on. Moving a knob
-  makes the part Custom. Butt, Thighs, Belly and Firm are first guesses, not yet tuned in game.
-- *What presses it* sets other players' hands (above 0 they press, 0 leaves them out) and
-  **Plugs**.
-- **Test in the Avatar Tester**, at the top of the step once built, opens the tester with the
-  squash preview running.
-- **Animate it** lists the material properties to key. A name ending in `.x`, `.y` or `.z` is one
-  part of a four-part value: keep all four curves the Animation window adds, or the other three
-  become 0 and the skin can tear.
-
-**3. Build**
-
-**Build the squash** builds it, **Rebuild the squash** rebuilds, **Remove the squash** puts every
-layer back on its own material, toggles included, and keeps the component's settings for the next
-build. **Remove squash** on the Squash card in the YAPS window does the same and also removes the component, with its
-parts and painted regions (Ctrl+Z brings it back). The step says whether the build is up to date
-and, if not, why. Rebuild after changing the parts, **Materials left alone**, the body, an outfit,
-or after updating YAPS.
-
 - Copies go to `Assets/YAPS/Generated/Squash` and are written over on a rebuild.
 - Only a layer that lies over a soft part gets a copy. A baked plug never does.
 - Toggles that swap a material into a squashed slot are pointed at a squashed copy, so they keep
@@ -1449,29 +1431,27 @@ or after updating YAPS.
 - Deleted the component by hand? **Remove squash** on the Squash card, or **Clean up leftovers**,
   still puts the materials back.
 
-**Live tissue options**
+**2. Test and tune**
 
-Under *Tune how it feels ▸ Live tissue*. The rows after the first show once the parts are on it:
-
-| Option | Default | What it does | Rebuild after changing? |
-|---|---|---|---|
-| **Live Tissue** | Off | Experimental. On, the parts also move as live tissue: they jiggle, ripple and hold a grip. Off, the squash alone | Yes |
-| **Twitch** | Off | Adds a **Jelly twitch** menu toggle. Each flip kicks the jiggle once | Yes |
-| **Twitch Size** | 0.02 | How far a twitch kicks, in metres | Yes |
-| **Grip Slides** | Off | A fist stroking along the skin takes its grip with it | No, it is live |
-| **Other Colliders** | Off | Other players' MagicaCloth colliders press the skin too. Needs MagicaCloth installed. Costs every viewer about 0.1 s more each time the avatar loads. Only viewers whose Dynamic Bone interaction settings take in other players' colliders see it press. Hands press without it | Yes |
-| **Probe Markers** | Off | With Other Colliders on, adds a **Jelly probes (debug)** menu toggle: a marker on each probe, white at rest, red where the tissue felt a collider | Yes |
-
-Reading the probe markers: moved but still white means the tissue never heard of the push. Never
-moved means the game gave the probes no collider.
-
-**Testing the squash**
-
-In the [Avatar Tester](#avatar-tester), under **Interaction lab ▸ Squash**. The live tissue only
-presses in Play mode, and the editor is a stand-in: judge the feel in ChilloutVR.
+- **Test in the Scene view** presses it right there: Squeeze, Bounce and a test hand.
+- **Test in Play mode** enters Play mode with the same controls running, so the cloth swings and
+  stretches while it is pressed.
+- Up front: **Strength**, **Meet** (the pair presses together), **Others Hands** and **Live
+  Tissue**. Knobs write straight to the materials as you move them, no rebuild. Live Tissue needs
+  one.
+- **More settings** holds the rest: how it gives, how far the pair spills, what presses it (own
+  arms, hand size, **Plugs**, cloth), the live tissue's options, **Each part** and **Animate it**.
+- **Each part** (live tissue) has a **Preset** (Breasts, Butt, Thighs, Belly, Firm or Custom),
+  guessed from the part's name or bone the first time it is built. It fills five knobs:
+  **Firmness**, **Settle**, **Taut**, **Press depth** and **Slap**. 1 is the feel the breasts were
+  tuned on. Moving a knob makes the part Custom. Butt, Thighs, Belly and Firm are first guesses,
+  not yet tuned in game.
+- **Animate it** lists the material properties to key. A name ending in `.x`, `.y` or `.z` is one
+  part of a four-part value: keep all four curves the Animation window adds, or the other three
+  become 0 and the skin can tear.
 
 <details>
-<summary>Tester controls</summary>
+<summary>Test controls</summary>
 
 | Control | What it does | Play mode only |
 |---|---|---|
@@ -1484,15 +1464,34 @@ presses in Play mode, and the editor is a stand-in: judge the feel in ChilloutVR
 | **Slap** | The test hand slaps the part nearest it | Yes |
 | **Twitch** | Kicks each part once. Needs **Twitch** on | Yes |
 
-- **The live tissue only presses in Play mode.** There the tester also shows each part's
+- **The live tissue only presses in Play mode.** There the step also shows each part's
   **Squeeze**, **Grab** and **Slap** as bars.
-- In Play mode the cloth is real: **Jump** or **Shake** swings it. Pause Play mode to hold it
-  still while a hand presses.
+- In Play mode the cloth is real: move the avatar and it swings. Pause Play mode to hold it still
+  while a hand presses.
 - The Move tool cannot push a part in Play mode: the cloth puts its bones back every frame.
 - Knobs moved in Play mode go back when it ends.
+- With Avatar Bridge installed, the same controls also show in the [Avatar Tester](#avatar-tester)
+  under **Interaction lab ▸ Squash**.
 - The editor is a stand-in. Judge the feel in ChilloutVR.
 
 </details>
+
+**Live tissue options**
+
+**Live Tissue** is up front in step 2. The rest are under *More settings ▸ Live tissue* and show
+once the parts are on it:
+
+| Option | Default | What it does | Rebuild after changing? |
+|---|---|---|---|
+| **Live Tissue** | Off | Experimental. On, the parts also move as live tissue: they jiggle, ripple and hold a grip. Off, the squash alone | Yes |
+| **Twitch** | Off | Adds a **Jelly twitch** menu toggle. Each flip kicks the jiggle once | Yes |
+| **Twitch Size** | 0.02 | How far a twitch kicks, in metres | Yes |
+| **Grip Slides** | Off | A fist stroking along the skin takes its grip with it | No, it is live |
+| **Other Colliders** | Off | Other players' MagicaCloth colliders press the skin too. Needs MagicaCloth installed. Costs every viewer about 0.1 s more each time the avatar loads. Only viewers whose Dynamic Bone interaction settings take in other players' colliders see it press. Hands press without it | Yes |
+| **Probe Markers** | Off | With Other Colliders on, adds a **Jelly probes (debug)** menu toggle: a marker on each probe, white at rest, red where the tissue felt a collider | Yes |
+
+Reading the probe markers: moved but still white means the tissue never heard of the push. Never
+moved means the game gave the probes no collider.
 
 **For your animator**
 
