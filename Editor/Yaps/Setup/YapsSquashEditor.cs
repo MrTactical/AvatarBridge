@@ -55,7 +55,7 @@ namespace AvatarBridge
                              "Each viewer works them out on their own machine, so they never sync." },
         };
 
-        static readonly string[] HereNotKnobs = { "partBones", "leaveAlone" };
+        static readonly string[] HereNotKnobs = { "partBones", "partAlone", "leaveAlone" };
         // In sight in step 2; the rest folds under More settings.
         static readonly string[] Main = { "strength", "meet", "othersHands", "liveTissue" };
         static readonly string[] JellyOnly = { "twitch", "twitchSize", "gripSlides", "otherColliders", "probeMarkers" };
@@ -95,56 +95,78 @@ namespace AvatarBridge
 
         void RebuildLater() => _root?.schedule.Execute(Rebuild);
 
-        // One row a pair, a bone each side, showing what the bone names found until one is
-        // changed: a flat list read as loose bones, and an empty one as a job left.
+        // One row a pair, a bone each side, and one a part alone, showing what the bone names found
+        // until one is changed: a flat list read as loose bones, and an empty one as a job left.
         VisualElement PairPicker(YapsSquashSettings s, Transform root, params VisualElement[] beside)
         {
             var box = new VisualElement();
             var named = YapsSquash.NamedPairs(root, out _);
-            bool own = s.partBones.Count > 0;
-            var bones = own ? s.partBones : named.SelectMany(p => p.Take(2)).ToList();
-            if (bones.Count == 0) bones = new System.Collections.Generic.List<Transform> { null, null };
+            var found = named.SelectMany(p => p.Take(2)).ToList();
+            bool own = s.partBones.Count > 0 || s.partAlone.Count > 0;
+            var bones = own ? s.partBones : found;
+            // Nothing found and nothing picked: one empty pair to fill, not a blank.
+            if (!own && bones.Count == 0) bones = new System.Collections.Generic.List<Transform> { null, null };
             if (bones.Count % 2 == 1) bones.Add(null);
-            void Change(string what, System.Action<System.Collections.Generic.List<Transform>> edit)
+            // The pairs shown come with the first change, the empty one only with a pair's own.
+            void Change(string what, System.Action edit, bool seedEmpty = true)
             {
                 Undo.RecordObject(s, what);
-                if (!own) s.partBones.AddRange(bones);
-                edit(s.partBones);
+                if (!own) s.partBones.AddRange(seedEmpty ? bones : found);
+                edit();
                 EditorUtility.SetDirty(s);
                 RebuildLater();
             }
-            var pairs = YapsSquash.Picked(root, bones, out string wrong);
-            string names = string.Join(", ", pairs.Select(p => YapsSquash.PairName(p[0]) + " pair"));
-            if (bones.Any(b => b == null))
+            var alone = s.partAlone;
+            var groups = YapsSquash.Picked(root, bones, alone, out string wrong);
+            string Name(System.Collections.Generic.List<Transform> g) => g.Count == 1 ? g[0].name + " alone" : YapsSquash.PairName(g[0]) + " pair";
+            string names = string.Join(", ", groups.Select(Name));
+            if (bones.Any(x => x == null) || alone.Any(x => x == null))
                 box.Add(BridgeElements.Notice(Tone.Warn, own || named.Count > 0
-                    ? "Set the bone each side hangs from, for every pair."
+                    ? "Set the bone of every part."
                     : "No breast or butt bone found by name. Set the bone each side hangs from, or paint a patch."));
             else if (wrong != null)
                 box.Add(BridgeElements.Notice(Tone.Warn, char.ToUpper(wrong[0]) + wrong.Substring(1) + "."));
             else
+            {
                 box.Add(BridgeElements.Notice(Tone.Good, own
                     ? $"Squashing {names}, picked by hand."
                     : $"Found from the bone names: {names}. Change a bone below if one is wrong."));
+                if (groups.Count > 2)
+                    box.Add(BridgeElements.Hint($"The squash takes the first two, pairs first: {string.Join(", ", groups.Skip(2).Select(Name))} stay as they are " +
+                                                "(the live tissue takes up to four)."));
+            }
             for (int i = 0; 2 * i < bones.Count; i++)
             {
                 int at = 2 * i;
                 var pair = new BridgeElements.Card($"Pair {i + 1}", bones[at] != null ? YapsSquash.PairName(bones[at]) : "not set", true).Nested();
                 box.Add(pair);
-                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Left", bones[at], t => Change("Pick squash bone", b => b[at] = t),
+                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Left", bones[at], t => Change("Pick squash bone", () => s.partBones[at] = t),
                     "The bone the left part hangs from: the top of its chain."));
-                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Right", bones[at + 1], t => Change("Pick squash bone", b => b[at + 1] = t),
+                pair.Body.Add(BridgeElements.ObjectPicker<Transform>("Right", bones[at + 1], t => Change("Pick squash bone", () => s.partBones[at + 1] = t),
                     "The bone the right part hangs from: the top of its chain."));
                 pair.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Remove this pair",
-                    () => Change("Remove squash pair", b => b.RemoveRange(at, 2)))));
+                    () => Change("Remove squash pair", () => s.partBones.RemoveRange(at, 2)))));
+            }
+            for (int j = 0; j < alone.Count; j++)
+            {
+                int at = j;
+                var part = new BridgeElements.Card($"Part alone {j + 1}", alone[at] != null ? alone[at].name : "not set", true).Nested();
+                box.Add(part);
+                part.Body.Add(BridgeElements.ObjectPicker<Transform>("Bone", alone[at], t => Change("Pick squash bone", () => s.partAlone[at] = t, false),
+                    "The bone the part hangs from: the top of its chain."));
+                part.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Remove this part",
+                    () => Change("Remove squash part", () => s.partAlone.RemoveAt(at), false))));
             }
             var buttons = new System.Collections.Generic.List<VisualElement>
             {
-                BridgeElements.Btn("Add a pair", () => Change("Add squash pair", b => { b.Add(null); b.Add(null); }),
+                BridgeElements.Btn("Add a pair", () => Change("Add squash pair", () => { s.partBones.Add(null); s.partBones.Add(null); }),
                     "Two empty bones: set the left and right part of anything that comes in two, such as thighs."),
+                BridgeElements.Btn("Add a part alone", () => Change("Add squash part", () => s.partAlone.Add(null), false),
+                    "One part with no partner: a belly, a tail, the back. Set the bone it hangs from."),
             };
             buttons.AddRange(beside);
             if (own && named.Count > 0)
-                buttons.Add(BridgeElements.Btn("Back to bone names", () => Change("Clear squash bones", b => b.Clear()),
+                buttons.Add(BridgeElements.Btn("Back to bone names", () => Change("Clear squash bones", () => { s.partBones.Clear(); s.partAlone.Clear(); }),
                     "Forget the picked bones and squash what the bone names find."));
             box.Add(BridgeElements.ButtonRow(buttons.ToArray()));
             return box;
@@ -670,7 +692,8 @@ namespace AvatarBridge
             wrist = chest = Vector3.zero;
             var t = slots[i];
             var partner = slots[i ^ 1];
-            if (t == null || partner == null || reach[i] <= 0f) return false;
+            // A part alone has an empty node, scaled to nothing, for a partner: no pair to squeeze.
+            if (t == null || partner == null || reach[i] <= 0f || partner.lossyScale.sqrMagnitude <= 0f) return false;
             var away = t.position - partner.position;
             float gap = away.magnitude;
             if (gap < 1e-5f) return false;
@@ -731,7 +754,7 @@ namespace AvatarBridge
         {
             if (!Application.isPlaying) return;
             var slots = _root != null ? YapsSquash.Slots(_root) : null;
-            if (Push <= 0f || slots == null || slots[0] == null || slots[1] == null || slots[4] == null)
+            if (Push <= 0f || slots == null || slots[0] == null || slots[1] == null || slots[4] == null || slots[1].lossyScale.sqrMagnitude <= 0f)
             {
                 // Put back, for a bone no cloth restores.
                 if (_pushed != null) _pushed.localPosition = _pushedFrom;

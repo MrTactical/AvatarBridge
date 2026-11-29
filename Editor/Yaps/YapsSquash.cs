@@ -86,8 +86,8 @@ namespace AvatarBridge
 
         static List<List<Transform>> Pairs(Transform root, out string none)
         {
-            var picked = SettingsOf(root)?.partBones;
-            if (picked != null && picked.Count > 0) return Picked(root, picked, out none);
+            var s = SettingsOf(root);
+            if (s != null && (s.partBones.Count > 0 || s.partAlone.Count > 0)) return Picked(root, s.partBones, s.partAlone, out none);
             return NamedPairs(root, out none);
         }
 
@@ -111,17 +111,20 @@ namespace AvatarBridge
         }
 
         // The component's hand-picked bones, two to a pair in list order, each pair ordered by side
-        // as the name search orders it.
-        internal static List<List<Transform>> Picked(Transform root, List<Transform> picked, out string none)
+        // as the name search orders it, then the parts alone, one bone each.
+        internal static List<List<Transform>> Picked(Transform root, List<Transform> picked, List<Transform> alone, out string none)
         {
-            none = picked.Any(t => t == null) ? "a picked part bone is empty"
+            alone = alone ?? new List<Transform>();
+            var all = picked.Concat(alone).ToList();
+            none = all.Any(t => t == null) ? "a picked part bone is empty"
                 : picked.Count % 2 != 0 ? "picked part bones come in pairs, one each side, and one is alone"
-                : picked.Distinct().Count() != picked.Count ? "a part bone is picked twice"
-                : picked.FirstOrDefault(t => !t.IsChildOf(root)) is Transform away ? $"picked part bone \"{away.name}\" is not on this avatar"
+                : all.Distinct().Count() != all.Count ? "a part bone is picked twice"
+                : all.FirstOrDefault(t => !t.IsChildOf(root)) is Transform away ? $"picked part bone \"{away.name}\" is not on this avatar"
                 : null;
             if (none != null) return new List<List<Transform>>();
             return Enumerable.Range(0, picked.Count / 2)
                 .Select(i => new[] { picked[2 * i], picked[2 * i + 1] }.OrderBy(t => root.InverseTransformPoint(t.position).x).ToList())
+                .Concat(alone.Select(t => new List<Transform> { t }))
                 .ToList();
         }
 
@@ -323,7 +326,7 @@ namespace AvatarBridge
 
         // Where the build takes its parts from, in the order Add tries them.
         internal static string PartsFrom(YapsSquashSettings s) =>
-            s != null && s.pairs.Count > 0 ? "from painted regions" : s != null && s.partBones.Count > 0 ? "from picked bones" : "by bone name";
+            s != null && s.pairs.Count > 0 ? "from painted regions" : s != null && (s.partBones.Count > 0 || s.partAlone.Count > 0) ? "from picked bones" : "by bone name";
 
         // Built or not, and whether the regions were painted since, in one line for every place
         // that builds it. A tester could not tell whether the build had happened at all.
@@ -387,6 +390,7 @@ namespace AvatarBridge
                 // By name, which a reload keeps and an instance id does not. Empty lists add
                 // nothing, so a build from before them does not read as stale.
                 foreach (var t in s.partBones) foreach (char c in t != null ? t.name : "") h = h * 31 + c;
+                foreach (var t in s.partAlone) foreach (char c in t != null ? t.name : "") h = h * 43 + c;
                 foreach (var m in s.leaveAlone) foreach (char c in m != null ? m.name : "") h = h * 37 + c;
                 // Off adds nothing, so a build from before it does not read as stale.
                 if (s.twitch) h = h * 41 + Mathf.RoundToInt(s.twitchSize * 1000f) + 1;
@@ -485,8 +489,8 @@ namespace AvatarBridge
                 }
 
             var skins = Skins(root);
-            // The dent takes the first two pairs; a part painted on one side alone is the jelly's.
-            var dentPairs = regions?.pairs.Where(p => p.b.Length > 0).ToList();
+            // The dent takes the first two parts, a pair or one alone.
+            var dentPairs = regions?.pairs.ToList();
             int pairCount = Mathf.Min(regions != null ? dentPairs.Count : found.Count, 2);
             Skin named = null;
             if (regions == null)
@@ -505,7 +509,7 @@ namespace AvatarBridge
                     for (int v = 0; v < body.at.Length; v++)
                     {
                         body.share[v][2 * k] = dentPairs[k].a[v] / 255f;
-                        body.share[v][2 * k + 1] = dentPairs[k].b[v] / 255f;
+                        body.share[v][2 * k + 1] = dentPairs[k].b.Length > 0 ? dentPairs[k].b[v] / 255f : 0f;
                     }
                 // One weight per point, whatever was painted on each copy of it.
                 foreach (var weld in Welds(regions.body.sharedMesh))
@@ -552,24 +556,28 @@ namespace AvatarBridge
             var pair = new Vector4(0f, 0.5f, 0f, 0.5f);
             for (int k = 0; k < pairCount; k++)
             {
-                string label = regions != null ? dentPairs[k].name : $"{found[k][0].name}/{found[k][1].name}";
+                bool alone = regions != null ? dentPairs[k].b.Length == 0 : found[k].Count == 1;
+                string label = regions != null ? dentPairs[k].name : string.Join("/", found[k].Select(t => t.name));
                 var measured = Measure(skins, k, regions != null ? null : found[k], humanoid,
-                    regions != null ? new[] { dentPairs[k].name + " A", dentPairs[k].name + " B" } : null);
+                    regions == null ? null : alone ? new[] { dentPairs[k].name } : new[] { dentPairs[k].name + " A", dentPairs[k].name + " B" });
                 if (measured == null) { log.Add($"{label}: too little skin"); continue; }
                 kept.Add(k);
                 dented.Add(regions != null ? regions.pairs.IndexOf(dentPairs[k]) : k);
-                var (a, b) = (measured[0], measured[1]);
-                var axis = (b.centre - a.centre).normalized;
+                var a = measured[0];
+                var b = alone ? null : measured[1];
+                // A part alone faces across the body, so it is framed and turns like one of a pair,
+                // with no partner to meet.
+                var axis = alone ? root.right : (b.centre - a.centre).normalized;
                 a.reach = Reach(a, axis);
-                b.reach = Reach(b, -axis);
-                float start = Mathf.Min(Vector3.Distance(a.centre, b.centre), a.reach + b.reach);
-                float share = a.volume + b.volume > 0f ? a.volume / (a.volume + b.volume) : 0.5f;
+                if (!alone) b.reach = Reach(b, -axis);
+                float start = alone ? 0f : Mathf.Min(Vector3.Distance(a.centre, b.centre), a.reach + b.reach);
+                float share = alone ? 1f : a.volume + b.volume > 0f ? a.volume / (a.volume + b.volume) : 0.5f;
                 int i = parts.Count;
                 // Out of the body, level: from the bone above the pair to the pair's middle,
                 // with the up and down and the line between them taken out. The shader reads
                 // it as the pair's middle minus a node this far behind it on that bone.
                 var restBone = a.restOn;
-                var mid = 0.5f * (a.centre + b.centre);
+                var mid = alone ? a.centre : 0.5f * (a.centre + b.centre);
                 var level = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(mid - restBone.position, Vector3.up), axis);
                 if (level.sqrMagnitude < 1e-6f) level = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(root.forward, Vector3.up), axis);
                 var o = level.normalized;
@@ -581,7 +589,7 @@ namespace AvatarBridge
                 // middle. Distance to the middle alone missed a socket at the skin between large
                 // parts and could take one in the mouth above them.
                 float Gap(Transform x) => HandleUtility.DistancePointLine(x.position, back.position, mid);
-                var socket = sockets.Where(x => Gap(x) < Mathf.Min(a.reach, b.reach)).OrderBy(Gap).FirstOrDefault();
+                var socket = alone ? null : sockets.Where(x => Gap(x) < Mathf.Min(a.reach, b.reach)).OrderBy(Gap).FirstOrDefault();
                 between.Add(socket);
                 if (socket != null) log.Add($"{label}: a plug in \"{socket.name}\" parts it");
                 foreach (var p in measured)
@@ -620,10 +628,25 @@ namespace AvatarBridge
                     reachesOf.Add(reaches);
                     parts.Add(p);
                 }
+                if (alone)
+                {
+                    // The partner's follow stays empty, so nothing meets it; a rest across from it,
+                    // on the same bone, gives the shader its toward.
+                    var across = Child(a.restOn, RestName);
+                    across.position = a.centre + axis * a.reach;
+                    rests.Add(across);
+                    towards.Add(-axis);
+                    units.Add(0f);
+                    reachesOf.Add(null);
+                    surfaces.Add(null);
+                    parts.Add(null);
+                }
                 pair[i] = start / Unit(a.follow);
                 pair[i + 1] = share;
-                log.Add($"{label} on {a.follow.parent.name}/{b.follow.parent.name}: start {start * 100f:0.0} cm, reach {a.reach * 100f:0.0} + {b.reach * 100f:0.0}, " +
-                        $"out {outward[i] * Unit(a.follow) * 100f:0.0}, in {inward[i] * Unit(a.follow) * 100f:0.0}, share {share:0.00}");
+                log.Add(alone
+                    ? $"{label} on {a.follow.parent.name}, alone: reach {a.reach * 100f:0.0}, out {outward[i] * Unit(a.follow) * 100f:0.0}, in {inward[i] * Unit(a.follow) * 100f:0.0}"
+                    : $"{label} on {a.follow.parent.name}/{b.follow.parent.name}: start {start * 100f:0.0} cm, reach {a.reach * 100f:0.0} + {b.reach * 100f:0.0}, " +
+                      $"out {outward[i] * Unit(a.follow) * 100f:0.0}, in {inward[i] * Unit(a.follow) * 100f:0.0}, share {share:0.00}");
             }
             // Every part the jelly can take, the squash's own among them: a layer over any of them is
             // copied, so the jelly finds a material to draw on. With no pair of its own the squash
@@ -755,7 +778,7 @@ namespace AvatarBridge
                         foreach (int v in sm.GetIndices(sub))
                             for (int m = 0; m < 4; m++)
                                 if (v < shares.Length && shares[v][m] >= 0.05f && still.Add(m & ~1))
-                                    log.Add($"\"{source.name}\" on {smr.name} cannot follow, so {parts[m & ~1].name}/{parts[m | 1].name} does not squash");
+                                    log.Add($"\"{source.name}\" on {smr.name} cannot follow, so {string.Join("/", new[] { parts[m & ~1], parts[m | 1] }.Where(x => x != null).Select(x => x.name))} does not squash");
                         continue;
                     }
                     basis.Start();
@@ -825,7 +848,7 @@ namespace AvatarBridge
             var empty = Child(host.transform, "empty");
             empty.localScale = Vector3.zero;
             var slots = Enumerable.Repeat(empty, 20).ToArray();
-            for (int i = 0; i < parts.Count; i++) { slots[i] = parts[i].follow; slots[4 + i] = rests[i]; }
+            for (int i = 0; i < parts.Count; i++) { slots[i] = parts[i]?.follow ?? empty; slots[4 + i] = rests[i]; }
             for (int i = 0; i < 8; i++) slots[8 + i] = arms[i / 4][i % 4] ?? empty;
             for (int i = 0; i < backs.Count; i++) slots[16 + i] = backs[i];
             for (int i = 0; i < between.Count; i++) slots[18 + i] = between[i] ?? empty;
@@ -891,12 +914,17 @@ namespace AvatarBridge
             if (outOf > 0) log.Add($"its points kept out of {BridgeElements.Count(outOf, "cloth", "cloths")}");
 #endif
             built = true;
-            return $"{BridgeElements.Count(parts.Count / 2, "pair", "pairs")} {PartsFrom(SettingsOf(root))} on {root.name}, {BridgeElements.Count(copies.Count, "material", "materials")} in {folder}: " + string.Join("; ", log);
+            int lone = parts.Count(x => x == null), paired = parts.Count / 2 - lone;
+            string what = lone == 0 ? BridgeElements.Count(paired, "pair", "pairs")
+                : (paired > 0 ? BridgeElements.Count(paired, "pair", "pairs") + " and " : "") + BridgeElements.Count(lone, "part alone", "parts alone");
+            return $"{what} {PartsFrom(SettingsOf(root))} on {root.name}, {BridgeElements.Count(copies.Count, "material", "materials")} in {folder}: " + string.Join("; ", log);
         }
 
-        // The first two pairs' four sides, each every bone of its chain.
+        // The first two parts' four sides, each every bone of its chain; a part alone leaves its
+        // second empty, so the parts after it keep their channels.
         static List<HashSet<Transform>> Sets(List<List<Transform>> found) =>
-            found.Take(2).SelectMany(p => p).Select(b => new HashSet<Transform>(b.GetComponentsInChildren<Transform>(true))).ToList();
+            found.Take(2).SelectMany(p => p.Count == 1 ? new[] { p[0], null } : p.Take(2))
+                .Select(b => b == null ? new HashSet<Transform>() : new HashSet<Transform>(b.GetComponentsInChildren<Transform>(true))).ToList();
 
         // Each vertex's share of each part found by name: the weight that part's bones carry.
         static void NameShares(Skin s, List<HashSet<Transform>> sets)
@@ -1050,7 +1078,7 @@ namespace AvatarBridge
             if (regions != null)
                 foreach (var p in regions.pairs) result.parts.Add((p.name, p.b.Length > 0 ? 2 : 1));
             else
-                foreach (var p in found) result.parts.Add((Named(p), 2));
+                foreach (var p in found) result.parts.Add((Named(p), p.Count));
             // Two names alike, in any case, would put two jellies under one name.
             for (int i = 1; i < result.parts.Count; i++)
                 while (result.parts.Take(i).Any(q => string.Equals(q.name, result.parts[i].name, StringComparison.OrdinalIgnoreCase)))
@@ -1656,6 +1684,8 @@ namespace AvatarBridge
             for (int i = 0; 2 * i + 1 < parts.Count; i++)
             {
                 int m0 = 2 * i;
+                // A part alone keeps the hands' own press: the bake solves a pair.
+                if (parts[m0 + 1] == null) continue;
                 Vector3 A = towards[m0], O = outs[i], U = Vector3.Cross(A, O);
                 // The shader's YapsExtent: the part's own surface, or the ellipsoid of its reaches.
                 float Extent(int m, Vector3 w)
@@ -1879,7 +1909,7 @@ namespace AvatarBridge
         {
             var sets = parts.Select(p =>
             {
-                if (p.mover == p.restOn) return null;
+                if (p == null || p.mover == p.restOn) return null;
                 var chain = p.mover;
                 while (chain.parent != null && chain.parent != p.restOn) chain = chain.parent;
                 return new HashSet<Transform>(chain.GetComponentsInChildren<Transform>(true));
@@ -2055,6 +2085,7 @@ namespace AvatarBridge
         // count; painted, every bone counts by how much of the region it carries.
         static List<Part> Measure(List<Skin> skins, int k, List<Transform> bones, HashSet<Transform> humanoid, string[] names)
         {
+            int sides = bones != null ? bones.Count : names.Length;
             var carried = new[] { new Dictionary<Transform, float>(), new Dictionary<Transform, float>() };
             List<Vector3>[] best = null;
             int bestCount = 0;
@@ -2083,10 +2114,10 @@ namespace AvatarBridge
                 int count = points[0].Count + points[1].Count;
                 if (count > bestCount) { bestCount = count; best = points; }
             }
-            if (best == null || best.Any(p => p.Count < 20)) return null;
+            if (best == null || best.Take(sides).Any(p => p.Count < 20)) return null;
 
             int Depth(Transform t) { int d = 0; for (; t != null; t = t.parent) d++; return d; }
-            return Enumerable.Range(0, 2).Select(i =>
+            return Enumerable.Range(0, sides).Select(i =>
             {
                 float total = carried[i].Values.Sum();
                 var p = new Part

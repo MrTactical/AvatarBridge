@@ -21,12 +21,28 @@ namespace AvatarBridge.Regression
             int code = 1;
             try
             {
-                string path = Arg("-slPrefab"), outDir = Arg("-slOut");
+                string path = Arg("-slPrefab"), scene = Arg("-slScene"), outDir = Arg("-slOut");
                 Directory.CreateDirectory(outDir);
-                EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-                var made = (GameObject) PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
-                PrefabUtility.UnpackPrefabInstance(made, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-                var root = made.transform;
+                Transform root;
+                if (scene != null)
+                {
+                    // A corpus scene: the first avatar in it whose bone names find a pair.
+                    EditorSceneManager.OpenScene(scene, OpenSceneMode.Single);
+                    root = UnityEngine.Object.FindObjectsOfType<Animator>().Select(x => x.transform)
+                        .FirstOrDefault(t => t.parent == null && YapsSquash.NamedPairs(t, out _).Count > 0);
+                    if (root == null) { Debug.Log("[SquashLook] no avatar with a pair by name in " + scene); return; }
+                    if (PrefabUtility.IsPartOfPrefabInstance(root.gameObject))
+                        PrefabUtility.UnpackPrefabInstance(root.gameObject, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    foreach (var other in root.gameObject.scene.GetRootGameObjects())
+                        if (other.transform != root && other.GetComponentInChildren<Renderer>(true) != null) other.SetActive(false);
+                }
+                else
+                {
+                    EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+                    var made = (GameObject) PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+                    PrefabUtility.UnpackPrefabInstance(made, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    root = made.transform;
+                }
                 root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
@@ -38,6 +54,14 @@ namespace AvatarBridge.Regression
                               $"verts {m.vertexCount}, shown {smr.enabled && smr.gameObject.activeInHierarchy}, bounds {smr.bounds.center} {smr.bounds.size}");
                 }
                 var s = YapsSquash.Ensure(root);
+                // -slAlone a,b: the first pair the names find, and these bones each as a part alone.
+                string alone = Arg("-slAlone");
+                if (alone != null)
+                {
+                    s.partBones = YapsSquash.NamedPairs(root, out _).Take(1).SelectMany(x => x).ToList();
+                    s.partAlone = alone.Split(',').Select(n => root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n)).ToList();
+                    Debug.Log($"[SquashLook] picked {string.Join(", ", s.partBones.Concat(s.partAlone).Select(t => t != null ? t.name : "MISSING"))}");
+                }
                 if (!YapsSquash.Has(root))
                 {
                     s.liveTissue = false;
@@ -88,9 +112,12 @@ namespace AvatarBridge.Regression
                 {
                     var a = slots != null && slots.Length > 2 * pair + 1 ? slots[2 * pair] : null;
                     var b = slots != null && slots.Length > 2 * pair + 1 ? slots[2 * pair + 1] : null;
-                    if (a == null || b == null) continue;
-                    var mid = (a.position + b.position) / 2f;
-                    float gap = (a.position - b.position).magnitude;
+                    if (a == null || b == null || a.lossyScale.sqrMagnitude <= 0f) continue;
+                    // A part alone has an empty node, scaled to nothing, for a partner.
+                    bool alone = b.lossyScale.sqrMagnitude <= 0f;
+                    float reachA = YapsSquash.Materials(root)[0].GetVector("_YAPS_SquashReach")[2 * pair] * a.lossyScale.x;
+                    var mid = alone ? a.position : (a.position + b.position) / 2f;
+                    float gap = alone ? 2f * reachA : (a.position - b.position).magnitude;
                     // Out from the body: breasts from the front, a butt from behind.
                     var centre = spine != null ? spine.position : root.position + Vector3.up * mid.y;
                     var outward = Vector3.ProjectOnPlane(mid - centre, Vector3.up);
@@ -114,6 +141,21 @@ namespace AvatarBridge.Regression
                         RenderTexture.active = null;
                         File.WriteAllBytes(Path.Combine(outDir, name + ".jpg"), tex.EncodeToJPG(85));
                         UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    // One more player's open hand pressing the first part from outside the body: at
+                    // its skin, half way and all the way to its middle.
+                    YapsSquashPreview.Squeeze = 0f;
+                    YapsSquashPreview.Hand = true;
+                    foreach (float deep in new[] { 0f, 0.5f, 1f })
+                    {
+                        YapsSquashPreview.HandAt(a.position + outward * ((1f - deep) * reachA + 0.06f));
+                        foreach (var (view, at) in views) Shoot($"pair{pair}_{view}_hand{deep:0.0}", at);
+                    }
+                    YapsSquashPreview.Hand = false;
+                    if (alone)
+                    {
+                        Debug.Log($"[SquashLook] pair {pair} ({a.parent?.name}, alone): reach {100f * reachA:0.0} cm, shots from {dist:0.00} m");
+                        continue;
                     }
                     // Other players' hands pressing from outside.
                     foreach (var (view, at) in views)

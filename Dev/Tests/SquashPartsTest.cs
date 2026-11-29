@@ -48,6 +48,19 @@ namespace AvatarBridge.Regression
                 said = YapsSquash.Add(root, Dir + "/Out", out built);
                 Check(!built && said.Contains("one is alone"), "one picked bone is refused: " + said);
 
+                // One bone alone, for a part with no partner: framed by a rest across from it, on
+                // the same bone, its partner's follow left empty so nothing meets it.
+                settings.partBones = new List<Transform>();
+                settings.partAlone = new List<Transform> { cheeks[0] };
+                said = YapsSquash.Add(root, Dir + "/Out", out built);
+                var lone = YapsSquash.Slots(root);
+                Check(built && said.StartsWith("1 part alone from picked bones"), "one bone picked alone builds: " + said);
+                Check(lone != null && lone[0] != null && lone[0].lossyScale.sqrMagnitude > 0f && lone[1].lossyScale.sqrMagnitude == 0f
+                      && lone[5] != null && lone[5] != lone[4] && lone[5].lossyScale.sqrMagnitude > 0f && lone[16].lossyScale.sqrMagnitude > 0f,
+                      "it has its follow, its rest, a rest across from it and a back, and no partner");
+                Check(Body().sharedMaterial != skin && !ShaderUtil.ShaderHasError(Body().sharedMaterial.shader), "its skin is squashed and compiles");
+                settings.partAlone = new List<Transform>();
+
                 settings.partBones = cheeks;
                 said = YapsSquash.Add(root, Dir + "/Out", out built);
                 Debug.Log("[SquashPartsTest]   said: " + said);

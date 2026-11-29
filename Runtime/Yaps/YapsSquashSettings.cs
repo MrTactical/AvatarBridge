@@ -93,9 +93,12 @@ namespace AvatarBridge.Yaps
 
         // Drawn by the inspector's Parts card, not with the knobs: both need a rebuild.
         [Tooltip("Bones picked by hand in place of the name search, two to a pair, one each side, " +
-                 "next to each other in the list: cheeks, thighs, anything that comes in two. The squash takes the first two pairs, the live tissue the first four. " +
+                 "next to each other in the list: cheeks, thighs, anything that comes in two. The squash takes the first two parts, pairs before parts alone; the live tissue the first four. " +
                  "Painted regions win over these.")]
         public List<Transform> partBones = new List<Transform>();
+        [Tooltip("Bones picked by hand for parts with no partner, one bone each: a belly, a tail, the back. " +
+                 "They come after the pairs, and painted regions win over them too.")]
+        public List<Transform> partAlone = new List<Transform>();
         [Tooltip("Materials the squash never touches. A layer left out stays still while the skin under it " +
                  "squashes, so a press can show the skin through it.")]
         public List<Material> leaveAlone = new List<Material>();

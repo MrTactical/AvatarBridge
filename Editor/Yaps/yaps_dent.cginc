@@ -704,22 +704,27 @@ void YapsSoftMove(float3 row, inout float3 world, inout float3 n, bool hasNormal
     if (hasNormal) n = normalize(n + (P0.a * turn.x + P0.o * turn.y + P0.u * turn.z) * row.y);
     // Then out of the two deepest capsules to 0.1 radius off, eased over 0.2 either side: the bake
     // lands within a cm or two, and skin exactly on the palm speckled. Deeper in each keeps a tenth
-    // of its order, or stacked layers folded along the hand's edge.
+    // of its order, or stacked layers folded along the hand's edge. Only a shell of 0.3 radius,
+    // only toward the vertex's part, and the normal left as baked: pushed all the way out, skin a
+    // deep press left inside the hand became a flat sheet round it, its normals turned into the
+    // body. The hand covers what stays inside it.
+    float3 ownCentre = dot(off0, off0) <= dot(off1, off1) ? P0.centre : P1.centre;
     [unroll]
     for (int kc = 0; kc < 2; kc++)
     {
         if (keptBy[kc] <= 0) continue;
         float3 kab = keptB[kc] - keptA[kc];
-        float3 off = world - (keptA[kc] + kab * saturate(dot(world - keptA[kc], kab) / max(dot(kab, kab), 1e-10)));
+        float3 onAxis = keptA[kc] + kab * saturate(dot(world - keptA[kc], kab) / max(dot(kab, kab), 1e-10));
+        float3 off = world - onAxis;
         float gap = length(off);
         float easing = 0.2 * keptR[kc];
         float past = 1.1 * keptR[kc] - gap;
         if (past <= -easing || gap < 1e-6) continue;
         float pushed = past >= easing ? 0.9 * past + 0.1 * easing : (past + easing) * (past + easing) / (4 * easing);
-        float follow = past >= easing ? 1 : (past + easing) / (2 * easing);
         float3 away = off / gap;
-        world += away * (pushed * row.y);
-        if (hasNormal) n = normalize(lerp(n, away, follow * row.y));
+        float3 toPart = ownCentre - onAxis;
+        float inward = saturate(4 * dot(away, toPart) / max(length(toPart), 1e-6) + 0.5);
+        world += away * (min(pushed, 0.3 * keptR[kc]) * inward * row.y);
     }
 }
 

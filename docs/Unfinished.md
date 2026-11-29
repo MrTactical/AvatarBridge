@@ -654,8 +654,14 @@ hitches past the 0.1 s stale limit reset the mass.
   controller is built, and `animationClips` built it. `RunnableClips` reads the states instead
   (SquashQuietControllerTest, FAIL before, PASS after). The other `animationClips` reads run once
   per build or conversion, not on a redraw; left as they are.
-- **Left:** a single part from one bone (a belly) is paint-only; the bone list takes pairs. And a
-  test object the wearer can walk into is the test hand for now.
+- **Parts alone (Joe, 2026-11-29: "do all three"):** a part with no partner, from one bone
+  (**Add a part alone**, `partAlone`) or painted on one side, now goes into the dent too (before,
+  painted singles were the live tissue's only, so with it off they did nothing). Framed by a rest
+  across from it on the same bone, its partner's follow left empty: the shader's `paired` is
+  false, so it dents and swings and meets nothing. No soft bake (that solves a pair); the hands'
+  own press. SquashPartsTest checks the slots. **Owed:** a render of one pressed (the look probe's
+  `-slAlone` and hand shots) and ChilloutVR.
+- **Left:** a test object the wearer can walk into is the test hand for now.
 
 ### 66. The partner's hips press the butt. Joe, 2026-11-29, from a reference video: "I want squash to be able to do that". QUEUED, not started
 The video: a butt hit from behind; the partner's hips and thighs flatten the cheeks, which bulge out

@@ -1391,8 +1391,12 @@ component on a VRChat avatar carries into its conversion, knobs and regions alik
 - Each pair has a **Left** and a **Right** bone: the bone each side hangs from, the top of its
   chain. The step starts with what the bone names find (breast, boob, butt, booty or glute, one
   each side). Change a bone if one is wrong or missing.
-- **Add a pair** adds one for anything else that comes in two, such as thighs. **Remove this pair**
-  takes one out. **Back to bone names** forgets the picked bones.
+- **Add a pair** adds one for anything else that comes in two, such as thighs. **Add a part
+  alone** adds one with no partner, such as a belly or a tail: set the bone it hangs from. It dents
+  under hands and plugs and swings with its bone, and nothing meets it. **Remove this pair** and
+  **Remove this part** take one out. **Back to bone names** forgets the picked bones.
+- The squash takes the first two parts, pairs first; the live tissue up to four. The step says
+  which are left out.
 - **Paint a patch instead** is for skin with no bone of its own: paint it on the body in the Scene
   view. Painted patches replace the bones.
 - **Squash these parts** puts the squash on. The step then says whether it is up to date and, if

@@ -129,7 +129,7 @@ namespace AvatarBridge
             {
                 if (!string.IsNullOrEmpty(_status)) into.Add(BridgeElements.Notice(_tone, _status));
                 VisualElement first;
-                if (regions != null && regions.partBones.Count > 0)
+                if (regions != null && (regions.partBones.Count > 0 || regions.partAlone.Count > 0))
                 {
                     into.Add(BridgeElements.Hint("Nothing painted, so the squash uses the bones picked below. A painted pair replaces them."));
                     first = BridgeElements.Btn("Paint a pair instead", StartPair, "One empty pair to paint in the Scene view. It replaces the picked bones.");
@@ -341,7 +341,7 @@ namespace AvatarBridge
             // Nothing painted or picked: what the bone names give, shown and not kept, so the step
             // shows what squashes before anything is touched.
             bool painted = regions != null && regions.body == _body && regions.pairs.Count > 0;
-            if (!painted && shares != null && (regions == null || regions.partBones.Count == 0))
+            if (!painted && shares != null && (regions == null || regions.partBones.Count == 0 && regions.partAlone.Count == 0))
                 for (int c = 0; c < shares.Length; c++)
                     for (int v = 0; v < n; v++) _w[c][v] = shares[c][v];
             Bake();
