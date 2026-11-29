@@ -40,6 +40,8 @@ namespace AvatarBridge
         // Each action reports under its own button. Results never go through the scan summary,
         // which every rescan rewrites.
         BridgeElements.NoticeBox _next, _oldBuild, _addStatus, _propStatus, _tidyStatus;
+        bool _oldBuildWarns;
+        GameObject _oldBuildFor;
         Button _addHole, _addRing, _makePlug;
         BridgeElements.PrimaryButton _build;
         ObjectField _picker;
@@ -526,8 +528,13 @@ namespace AvatarBridge
             if (_foundBody == null) return;
             _foundBody.Clear();
             RefreshSelection();
-            if (_target != null && YapsLeftovers.Has(_target.transform)) _oldBuild?.Set(OldBuild, Tone.Warn);
-            else _oldBuild?.Hide();
+            // Hidden only while it warns or once the target changes: the cleanup's own object
+            // deletions queue a rescan that would otherwise hide the result it just wrote.
+            bool old = _target != null && YapsLeftovers.Has(_target.transform);
+            if (old) _oldBuild?.Set(OldBuild, Tone.Warn);
+            else if (_oldBuildWarns || _oldBuildFor != _target) _oldBuild?.Hide();
+            _oldBuildWarns = old;
+            _oldBuildFor = _target;
             if (_target == null)
             {
                 // The notice below says it, so the faint line would only repeat it.

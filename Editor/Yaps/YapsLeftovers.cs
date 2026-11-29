@@ -69,9 +69,8 @@ namespace AvatarBridge
                 Undo.RecordObject(smr, "Clean up YAPS leftovers");
                 smr.sharedMaterials = mats;
             }
-            // Swaps whose copy was deleted by hand: the copy's mark went with it, the clip's own
-            // record did not.
-            keys += YapsSwapFollow.RestoreMissing(clips);
+            // Swaps whose copy was deleted by hand are restored by the sweep after this, which
+            // cannot tell a squash copy from a plug's and words its line for both.
             if (slots > 0) done.Add($"squash: {BridgeElements.Count(slots, "layer", "layers")} back on {(slots == 1 ? "its" : "their")} own material");
             if (keys > 0) done.Add($"squash: {BridgeElements.Count(keys, "toggle key", "toggle keys")} pointed back");
             if (skipped.Count > 0) done.Add("squash: left alone in clips this tool may not edit: " + string.Join(", ", skipped));
