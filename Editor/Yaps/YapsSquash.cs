@@ -136,6 +136,10 @@ namespace AvatarBridge
         }
 
         public static YapsSquashSettings SettingsOf(Transform root) => root != null ? root.GetComponentInChildren<YapsSquashSettings>(true) : null;
+        // The live tissue is experimental, so the squash builds alone unless asked.
+        internal static bool Live(Transform root) => LiveForTest ?? SettingsOf(root)?.liveTissue ?? false;
+        // Harnesses: on keeps the corpus and the jelly probes measuring the live tissue.
+        internal static bool? LiveForTest;
 
         // The avatar a component belongs to, wherever under it the component sits.
         public static Transform RootOf(YapsSquashSettings s) => s != null ? YapsNativeBuilder.AvatarRoot(s.transform) : null;
@@ -279,8 +283,11 @@ namespace AvatarBridge
                 {
                     Step("Following the animations that swap materials", 0.75f);
                     said += " " + FollowSwaps(root, clips, folder, null);
-                    Step("Putting parts on the live tissue", 0.85f);
-                    jelly = YapsJelly.On(root, jellyAt, null);
+                    if (Live(root))
+                    {
+                        Step("Putting parts on the live tissue", 0.85f);
+                        jelly = YapsJelly.On(root, jellyAt, null);
+                    }
                     BakeIfDented(root);
                 }
             }
@@ -343,8 +350,12 @@ namespace AvatarBridge
                 return "Needs a rebuild: it was built by an older YAPS, so it still squashes the old way.";
             if (s != null && s.pairs.Count > 0 && RegionsOf(root, out string refusal) == null && refusal != null)
                 return $"Needs painting again: {refusal}.";
+            // Read from what is worn, so a build from before the switch existed shows too.
+            bool worn = root.GetComponentsInChildren<Transform>(true).Any(t => t.name.StartsWith(YapsJelly.Worn + " "));
+            if (s != null && worn && !s.liveTissue)
+                return "Needs a rebuild: Live tissue is off, but the parts are still on it.";
             if (s != null && RegionsHash(s) != s.builtFrom)
-                return "Needs a rebuild: the parts, the layers left alone or the twitch changed since it was built.";
+                return "Needs a rebuild: the parts, the layers left alone, Live tissue or the twitch changed since it was built.";
             tone = Tone.Good;
             return $"Up to date: built on {on}, parts {PartsFrom(s)}. Knobs need no rebuild.";
         }
@@ -367,6 +378,7 @@ namespace AvatarBridge
                 if (s.twitch) h = h * 41 + Mathf.RoundToInt(s.twitchSize * 1000f) + 1;
                 if (s.probeMarkers) h = h * 43 + 1;
                 if (s.otherColliders) h = h * 47 + 1;
+                if (s.liveTissue) h = h * 53 + 1;
                 return h;
             }
         }
@@ -602,7 +614,7 @@ namespace AvatarBridge
             // Every part the jelly can take, the squash's own among them: a layer over any of them is
             // copied, so the jelly finds a material to draw on. With no pair of its own the squash
             // still builds for parts the jelly alone takes.
-            var jelly = PartsOf(root, out _);
+            var jelly = Live(root) ? PartsOf(root, out _) : null;
             Measured = (root, jelly);
             var jellyOwn = new Dictionary<SkinnedMeshRenderer, Texture2D>();
             // Each texture written alone cost 190 ms on a large project, about 10 s an avatar.
@@ -2324,7 +2336,9 @@ namespace AvatarBridge
                     said + ". Tune it on the YAPS Squash component on the converted avatar, and test it in the Avatar Tester");
                 if (ctx.MergedController != null) FollowSwaps(root, ctx.MergedController.animationClips, folder, ctx.Report);
                 Lap("FollowSwaps");
-                var (on, refused) = YapsJelly.On(root, folder + "/" + YapsNativeBuilder.Sanitise(root.name) + " Jelly", ctx.Report);
+                var (on, refused) = Live(root)
+                    ? YapsJelly.On(root, folder + "/" + YapsNativeBuilder.Sanitise(root.name) + " Jelly", ctx.Report)
+                    : (new List<string>(), new List<string>());
                 BakeIfDented(root);
                 if (on.Count > 0) ctx.Report.Converted(Category, "Soft parts move as live tissue (beta, very experimental)", string.Join(" ", on) + ". " + Experimental);
                 foreach (var why in refused) ctx.Report.Warning(Category, "A part is not on the jelly", why);

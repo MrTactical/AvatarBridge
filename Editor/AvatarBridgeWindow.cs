@@ -841,8 +841,8 @@ namespace AvatarBridge
                 "In the body shader: pressed together they flatten and meet, anyone's hand presses them as soft tissue solved when the squash is built, and a plug in a socket between them parts them. " +
                 "Found by bone name, or by regions painted with " +
                 "Tools ▸ Avatar Bridge ▸ YAPS ▸ Squash regions; tuned on the YAPS Squash component the build adds. " +
-                "On a humanoid avatar the parts become live tissue instead, which the graphics card steps every frame: any hand dents, grips and slaps them, while their cloth still swings them and other players' hands still push it. " +
-                "The solved presses then apply only to parts the tissue cannot take. No sync cost.",
+                "Their own cloth or PhysBones still swing them. Live tissue, which also jiggles them and lets any hand grip and slap them, is off by default: " +
+                "turn it on on the YAPS Squash component and rebuild. No sync cost.",
                 settings.squashSoftParts, v => { settings.squashSoftParts = v && YapsSquash.Accepted(); ScheduleRebuild(); }),
                 BridgeElements.BetaTag("Very experimental: test it in ChilloutVR before you rely on it.")));
             optIns.Add(BridgeElements.Hint("Changes the skin's shape where breasts, butt, a hand or a plug press."));

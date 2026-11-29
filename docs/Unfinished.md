@@ -641,6 +641,22 @@ give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The ga
 (frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
 hitches past the 0.1 s stale limit reset the mass.
 
+### 65. The squash without the jelly. Joe, 2026-11-29: "what if I wanted the squash but not the jelly". BUILT on dev the same day, in game owed
+Asked: breasts pressed together by hands and cloth, meeting in the middle, without the live tissue's
+wiggle. Joe: default off, "the jelly is like still being experimental".
+- `YapsSquashSettings.liveTissue` (Live Tissue, under *Live tissue*), off. `YapsSquash.Live` gates
+  `PartsOf` in `Add` (so no copy is patched with the Jelly role) and both `YapsJelly.On` calls. Off,
+  the dent bakes in place. `Add` strips first, so turning it off takes a worn jelly off.
+- Status: a build still wearing the jelly with the switch off reads "Needs a rebuild" (builds from
+  before the switch land there); turning it on is in `RegionsHash`.
+- Behaviour change for everyone: a rebuild or reconvert now gives the squash alone until Live
+  Tissue is ticked. A converter user ticks it on the converted avatar, or on the source's component.
+- Harness: `YapsSquash.LiveForTest` keeps the corpus's fixed profile and `JellySpikeBuilder` on the
+  jelly; the advisor profile takes the default.
+- `SquashLiveTissueTest` (Ampwave, its output folder backed up and restored round the run): PASS; with
+  `Live` forced on (the old behaviour) FAIL 4.
+- Owed: the squash alone in game (item 18's old reports were never rechecked).
+
 ### 64. CCK 4.0.3-Preview.1. Joe, 2026-11-29. Three fixes FIXED on dev and verified the same day
 **Verified 2026-11-29.** `FaceTrackingEntriesTest` passes on 4.0.3 and 4.0.1. On 4.0.3 it fails
 without the fixes (the face mesh goes undetected) and with only `ConvertToNewFormat` taken out (15

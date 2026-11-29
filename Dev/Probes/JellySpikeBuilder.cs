@@ -1430,6 +1430,7 @@ namespace AvatarBridge.Regression
             bool marking = args.Contains("-jellyMarkers");
             if (marking) (YapsSquash.SettingsOf(root) ?? root.gameObject.AddComponent<Yaps.YapsSquashSettings>()).probeMarkers = true;
             bool ok = true;
+            YapsSquash.LiveForTest = true;
             for (int round = 1; round <= 2; round++)
             {
                 string said = YapsSquash.Build(root, out bool built);
@@ -2669,6 +2670,7 @@ namespace AvatarBridge.Regression
                 {
                     PrefabUtility.UnpackPrefabInstance(made, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                     var r = made.GetComponentInChildren<CVRAvatar>(true).transform;
+                    YapsSquash.LiveForTest = true;
                     Debug.Log("[Jelly] build: " + YapsSquash.Build(r, out _));
                     if (args[rebuildAt + 1] == "1")
                     {

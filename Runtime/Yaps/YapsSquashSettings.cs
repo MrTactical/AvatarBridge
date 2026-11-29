@@ -55,6 +55,10 @@ namespace AvatarBridge.Yaps
 
         // The jelly's alone: the inspector shows them only on an avatar wearing it.
         [Header("Live tissue")]
+        [Tooltip("Experimental. On, the parts also move as live tissue: they jiggle, ripple and hold a grip. " +
+                 "Off, the squash alone: the parts still press against each other, hands and cloth, and move only with the avatar's own physics. " +
+                 "Rebuild after changing it.")]
+        public bool liveTissue = false;
         [Tooltip("Adds a Jelly twitch toggle to the menu: each flip kicks the jiggle once. " +
                  "Anything in the animator can kick it too, by moving the Jelly Twitch object.")]
         public bool twitch = false;

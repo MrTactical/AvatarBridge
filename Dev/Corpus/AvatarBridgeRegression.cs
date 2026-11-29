@@ -538,6 +538,10 @@ namespace AvatarBridge.Regression
             // Advice reads the source before Convert clones it, as the window does.
             AdvisorTrace advised = null;
             var settings = AdvisorMode ? AdvisorSettings(descriptor, out advised) : CorpusSettings();
+#if AVATARBRIDGE_YAPS
+            // The fixed profile measures the live tissue too; the advisor takes the user default.
+            AvatarBridge.YapsSquash.LiveForTest = AdvisorMode ? (bool?) null : true;
+#endif
             var report = BridgeConverter.Convert(descriptor, settings);
             // Never Selection: a failed conversion leaves it on the source or a half-built
             // target, and the sweep would then digest that as the conversion.

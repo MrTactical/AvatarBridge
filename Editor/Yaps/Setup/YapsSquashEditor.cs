@@ -37,7 +37,7 @@ namespace AvatarBridge
             { "How it gives", "how far it flattens and where the volume goes" },
             { "The pair", "whether the two meet in the middle, on by default" },
             { "What presses it", "arms, hands, plugs and cloth" },
-            { "Live tissue", "a twitch toggle, a grip that slides, and what it tells the animator" },
+            { "Live tissue", "jiggle on top of the squash, experimental, off by default" },
         };
 
         // Inside each fold: what it is and how to see it, which the header alone never said.
@@ -46,7 +46,9 @@ namespace AvatarBridge
             { "How it gives", "How a part answers any press: how flat it goes and how wide it spreads to keep its volume. See it in the Avatar Tester with Squeeze or the test hand." },
             { "The pair", "With Meet on, a part swung or pushed into a still partner keeps its round front and pushes the partner aside by as much as it pushed in, the partner taking a rounded hollow where they still meet. Pushed alike from both sides, the two press flat against each other, swelling out round the contact. With Meet off, what overlaps passes through. See it in the Avatar Tester: Squeeze presses from both sides, and in Play mode Push one in shoves one part into the other." },
             { "What presses it", "What dents the parts besides each other, each with its own strength. See hands in the Avatar Tester with the test hand." },
-            { "Live tissue", "Twitch adds a menu toggle whose every flip kicks the jiggle; Grip slides lets a hand that grabs the skin stroke along it, the grip going with the hand. " +
+            { "Live tissue", "Off, the squash works alone: the parts press against each other, hands and cloth, and swing only with the avatar's own physics. " +
+                             "On (experimental), they also jiggle, ripple and hold a grip, and the settings below appear once it is built. " +
+                             "Twitch adds a menu toggle whose every flip kicks the jiggle; Grip slides lets a hand that grabs the skin stroke along it, the grip going with the hand. " +
                              "Other Colliders lets other players' MagicaCloth colliders press it too, at about 0.1 s more for every viewer each time the avatar loads. " +
                              "Rebuild to change the twitch or Other Colliders; Grip slides is live. " +
                              "Whatever is set here, the jelly tells the animator three floats from 0 to 1 a pair, under the pair's name, for blend shapes, particles or anything else to follow: " +

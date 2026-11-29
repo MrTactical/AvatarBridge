@@ -207,7 +207,7 @@ namespace AvatarBridge
             var squash = new BridgeElements.Card("Squash", "soft parts that press together and dent", false).Remember("Yaps.Squash");
             squash.Body.Add(BridgeElements.Hint(
                 "Breasts and butt flatten against each other and dent under anyone's hand, in the body shader. " +
-                "On a humanoid avatar they are live tissue that anyone's hand dents, grips and slaps. " +
+                "Live tissue, which also jiggles them and lets any hand grip and slap them, is an experimental switch on the YAPS Squash component, off by default. " +
                 "No sync cost. Found by bone name, or from regions you paint."));
             squash.Body.Add(BridgeElements.Notice(Tone.Bad, YapsSquash.Experimental));
             // Whether it is there at all, before any button: a tester could not tell.

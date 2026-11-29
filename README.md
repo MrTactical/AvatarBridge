@@ -1338,8 +1338,11 @@ bra, a shirt, piercings) moves with it. It costs no synced parameters and uses n
 > together, cost frames in game. It is confirmed in game on breasts; other parts, the non-breast presets and the
 > behaviour at speed are not yet confirmed in game. A clone of the avatar (Mini Me) does not squash or jiggle.
 
-On a humanoid avatar the parts become **live tissue**. That is the path nearly every avatar takes,
-so it comes first here.
+By default the squash works alone: the parts press against each other, under hands and plugs, and
+swing only with the avatar's own physics (see [the squash alone](#the-squash-alone) below).
+**Live tissue** adds a jiggle on top. It is a switch on the YAPS Squash component, off by default:
+tick *Tune how it feels ▸ Live tissue ▸ **Live Tissue*** and rebuild. On a humanoid avatar the parts
+then become live tissue.
 
 **What it does**
 
@@ -1448,10 +1451,11 @@ or after updating YAPS.
 
 **Live tissue options**
 
-Under *Tune how it feels ▸ Live tissue*:
+Under *Tune how it feels ▸ Live tissue*. The rows after the first show once the parts are on it:
 
 | Option | Default | What it does | Rebuild after changing? |
 |---|---|---|---|
+| **Live Tissue** | Off | Experimental. On, the parts also move as live tissue: they jiggle, ripple and hold a grip. Off, the squash alone | Yes |
 | **Twitch** | Off | Adds a **Jelly twitch** menu toggle. Each flip kicks the jiggle once | Yes |
 | **Twitch Size** | 0.02 | How far a twitch kicks, in metres | Yes |
 | **Grip Slides** | Off | A fist stroking along the skin takes its grip with it | No, it is live |
@@ -1518,12 +1522,12 @@ it, the pair is pressed apart along the shaft, whether the plug is the wearer's 
 player's. It costs nothing synced. Without a socket between the pair, a plug passes through the
 parts. **Plugs**, under *What presses it*, sets how hard. 0 leaves them out.
 
-<details>
-<summary>Non-humanoid avatars and parts the live tissue cannot take</summary>
+#### The squash alone
 
 Status: built, not yet confirmed in game.
 
-These parts use the simpler **squash dent**, for the first two pairs. It has no grip, slap or
+With **Live Tissue** off (the default), on non-humanoid avatars, and for parts the live tissue
+cannot take, the parts use the simpler **squash dent**, for the first two pairs. It has no grip, slap or
 jiggle of its own.
 
 **Pairs.** With **Meet** on (the default), a part swung or pushed into a still partner keeps its
@@ -1548,8 +1552,6 @@ hidden.
 
 **Preview.** Outside Play mode the tester starts these parts half squeezed, so every knob shows as
 it moves.
-
-</details>
 
 ### Testing it
 
@@ -2122,7 +2124,7 @@ converts fine.
 | *OSC toys* ▸ **Keep the OGB / PCS haptics contacts** | off | Keeps the toy-app contacts that *Penetration* otherwise strips. Plugs and sockets work either way; these only drive a toy, and each spends some of the instance's 512 contact pairs. Needs *Penetration* on *Convert to YAPS (recommended)*. See [OSC toys](#osc-toys-oscgoesbrrr-lovense-the-avatar-converts-the-toy-stays-silent) |
 | *OSC toys* ▸ **Keep OGB haptics synced (OSCGoesBrrr, Lovense)** | off | Off, the kept haptics parameters are local (free) and need manual links in OSCGoesBrrr. On, they sync and automatic detection works, at about 290 sync bits per plug or socket. Needs the contacts above kept |
 | *Penetration* ▸ **Show the avatar's OWN depth animations to other players** | off | For the bulges and reactions the avatar's author animated in VRChat. Off, each socket's depth parameter is local: free, and only the wearer sees the reaction. On, it syncs at 32 bits per depth parameter, so six sockets is about 192 of 3200. Needs *Penetration* on *Convert to YAPS (recommended)* |
-| *Soft parts* ▸ **Soft body shape: squash where parts press together** | off | Beta, very experimental. Off, the parts swing as their physics make them and pass through each other. On, the body shader flattens them where they press together, under a hand, and around a plug in a socket between them. On a humanoid avatar the parts become live tissue: any hand dents, grips and slaps them, and the parts' cloth still moves the bones. No sync cost. Works with *Penetration* on any answer. See [Squash](#squash-soft-parts-that-press-together) |
+| *Soft parts* ▸ **Soft body shape: squash where parts press together** | off | Beta, very experimental. Off, the parts swing as their physics make them and pass through each other. On, the body shader flattens them where they press together, under a hand, and around a plug in a socket between them. Their own physics still swing them. Live tissue on top (any hand dents, grips and slaps them) is a switch on the YAPS Squash component, off by default. No sync cost. Works with *Penetration* on any answer. See [Squash](#squash-soft-parts-that-press-together) |
 
 **Menu & extras**
 
