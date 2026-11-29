@@ -835,23 +835,6 @@ namespace AvatarBridge
                 optIns.Add(BridgeElements.Notice(Tone.Warn,
                     "32 bits per depth parameter, and over 3200 nothing syncs. The report's sync budget says where it landed."));
             }
-
-            optIns.Add(BridgeElements.SubHeading("Soft parts"));
-            optIns.Add(BridgeElements.Row(BridgeElements.Bind("Soft body shape: squash where parts press together",
-                "In the body shader: pressed together they flatten and meet, anyone's hand presses them as soft tissue solved when the squash is built, and a plug in a socket between them parts them. " +
-                "Found by bone name, or by regions painted with " +
-                "Tools ▸ Avatar Bridge ▸ YAPS ▸ Squash regions; tuned on the YAPS Squash component the build adds. " +
-                "Their own cloth or PhysBones still swing them. Live tissue, which also jiggles them and lets any hand grip and slap them, is off by default: " +
-                "turn it on on the YAPS Squash component and rebuild. No sync cost.",
-                settings.squashSoftParts, v => { settings.squashSoftParts = v && YapsSquash.Accepted(); ScheduleRebuild(); }),
-                BridgeElements.BetaTag("Very experimental: test it in ChilloutVR before you rely on it.")));
-            optIns.Add(BridgeElements.Hint("Changes the skin's shape where breasts, butt, a hand or a plug press."));
-            optIns.Add(BridgeElements.Notice(Tone.Bad, YapsSquash.Experimental));
-            if (settings.squashSoftParts)
-            {
-                optIns.Add(BridgeElements.Hint(
-                    "A layer whose shader cannot be patched holds its pair still, and the report names it."));
-            }
 #endif
 
             card.Section("Menu & extras");

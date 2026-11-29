@@ -1,4 +1,4 @@
-// The add-on's sections in the Avatar Tester's Interaction lab. The tester ships in the public
+// The add-on's section in the Avatar Tester's Interaction lab. The tester ships in the public
 // package and this file must build without it, so it is reached by name.
 #if CVR_CCK_EXISTS
 using System;
@@ -20,40 +20,16 @@ namespace AvatarBridge
         static void Register()
         {
             // No type is an add-on installed alone, which users do. A type without its Add is a
-            // rename, and says so rather than dropping both sections quietly.
+            // rename, and says so rather than dropping the section quietly.
             var sections = typeof(YapsTesterSections).Assembly.GetType("AvatarBridge.TesterSections");
             if (sections == null) return;
             var add = sections.GetMethod("Add", BindingFlags.Public | BindingFlags.Static);
             if (add == null)
             {
-                Debug.LogError("[YAPS] The Avatar Tester has no TesterSections.Add, so its squash and plug sections are missing.");
+                Debug.LogError("[YAPS] The Avatar Tester has no TesterSections.Add, so its plug section is missing.");
                 return;
             }
-            add.Invoke(null, new object[] { "Squash", (Func<GameObject, bool, Action, VisualElement>) Squash, (Func<GameObject, int>) SquashPrint });
             add.Invoke(null, new object[] { "Plugs and sockets", (Func<GameObject, bool, Action, VisualElement>) Sockets, (Func<GameObject, int>) SocketPrint });
-        }
-
-        static YapsSquashSettings SquashOf(GameObject avatar) => avatar != null ? YapsSquash.SettingsOf(avatar.transform) : null;
-
-        static VisualElement Squash(GameObject avatar, bool live, Action refresh)
-        {
-            var settings = SquashOf(avatar);
-            if (settings == null) return null;
-            bool on = YapsSquashPreview.On == settings;
-            var fold = new BridgeElements.Card("Squash", on ? "previewing" : null, true).Nested().Remember("Tester.Squash");
-            // A build behind the code or the parts squashes the old way here, so it says so.
-            string status = YapsSquash.Status(avatar.transform, out var tone);
-            if (tone == Tone.Warn) fold.Body.Add(BridgeElements.Notice(tone, status + " Rebuild it from Settings."));
-            YapsSquashPreview.Controls(fold.Body, settings, refresh).Add(BridgeElements.Btn("Settings", () => YapsSquash.Show(settings),
-                "Shows the YAPS Squash component in the Inspector, where the knobs and the rebuild are. The preview keeps running, and the knobs show on it as they move."));
-            return fold;
-        }
-
-        static int SquashPrint(GameObject avatar)
-        {
-            var settings = SquashOf(avatar);
-            if (settings == null) return 0;
-            return (YapsSquash.Has(avatar.transform) ? 2 : 1) + (YapsSquashPreview.On == settings ? 4 : 0);
         }
 
         // On the avatar, or on nothing that is one (props and test objects). The preview's own

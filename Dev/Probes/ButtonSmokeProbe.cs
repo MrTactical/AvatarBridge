@@ -7,7 +7,6 @@
 // it wrote.
 //   Unity.exe -batchmode -projectPath <p> -executeMethod AvatarBridge.Regression.ButtonSmokeProbe.Run
 //     -bsScenes "Assets/a.unity;Assets/b.unity" -bsOut <file.tsv> [-bsWindows tester,yaps,...]
-//   -bsStory thighs: one user's story instead, see ButtonSmokeProbe.Story.cs.
 //     [-bsDanger] [-bsNoPlay] [-bsNoPictures] [-bsMinutes 120] [-bsPasses report,...]
 // -bsWindows none -bsOnlyGrab goes straight to Play mode and does the grabs alone.
 // A link (text ending in an arrow) is never pressed: it opens a browser. A Danger button, or one
@@ -104,9 +103,6 @@ namespace AvatarBridge.Regression
             Application.logMessageReceived += OnLog;
             Setup(outFile);
             if (Directory.Exists(PicturesDir)) Directory.Delete(PicturesDir, true);
-#if AVATARBRIDGE_YAPS
-            if (Arg("-bsStory") != null) { Drive(StoryEdit(scenes[0], outFile)); return; }
-#endif
             Drive(EditPasses(scenes, only, Flag("-bsDanger"), !Flag("-bsNoPlay"), outFile));
         }
 
@@ -330,7 +326,7 @@ namespace AvatarBridge.Regression
                 }
             }
             // Every inspector this package draws, on the first object of its kind in the scene.
-            foreach (var typeName in new[] { "AvatarBridge.Yaps.YapsSocket", "AvatarBridge.Yaps.YapsPlug", "AvatarBridge.Yaps.YapsSquashSettings" })
+            foreach (var typeName in new[] { "AvatarBridge.Yaps.YapsSocket", "AvatarBridge.Yaps.YapsPlug" })
             {
                 string key = "inspector:" + typeName.Substring(typeName.LastIndexOf('.') + 1);
                 if (only.Length > 0 && !only.Contains(key) && !only.Contains("inspectors")) continue;

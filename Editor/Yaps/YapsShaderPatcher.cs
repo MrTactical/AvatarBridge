@@ -22,13 +22,10 @@ namespace AvatarBridge
     {
         const string Category = "YAPS";
 
-        // Which deforms a patch compiles; each costs its compile in every pass (the plug's was
-        // 10 s of a squash copy's 12). Jelly only by name, so All keeps its old meaning.
-        // JellyUnread: how many of the four jelly slots go unread, a number in two bits.
+        // Which deforms a patch compiles; each costs its compile in every pass. 4 and up were the
+        // squash and live tissue, out of YAPS since 5.0.4.
         [Flags]
-        public enum Roles { Plug = 1, Socket = 2, Squash = 4, All = Plug | Socket | Squash, Jelly = 8, JellyUnread = 48 }
-
-        public static Roles JellyReading(int slots) => (Roles) ((4 - Mathf.Clamp(slots, 1, 4)) << 4);
+        public enum Roles { Plug = 1, Socket = 2, All = Plug | Socket }
 
         public const string RolesProperty = "_YAPS_Roles";
 
@@ -237,51 +234,6 @@ namespace AvatarBridge
         _YAPS_SocketShapeFade2 (""YAPS socket shape fades 4-7"", Vector) = (0.3, 0.3, 0.3, 0.3)
         _YAPS_SocketShapeFade3 (""YAPS socket shape fades 8-11"", Vector) = (0.3, 0.3, 0.3, 0.3)
         _YAPS_SocketShapeFade4 (""YAPS socket shape fades 12-15"", Vector) = (0.3, 0.3, 0.3, 0.3)
-        [Header(YAPS dent)]
-        _YAPS_DentPower (""YAPS soft-body dent"", Range(0,1)) = 0
-        _YAPS_DentSpill (""YAPS squish spill, 1 keeps the volume"", Range(0,2)) = 1
-        [NoScaleOffset] _YAPS_DentOwn (""YAPS dent part shares, per vertex"", 2D) = ""black"" {}
-        [NoScaleOffset] _YAPS_DentSwing (""YAPS dent part swings, per vertex"", 2D) = ""white"" {}
-        [NoScaleOffset] _YAPS_SquashSurface (""YAPS squash part surfaces, 32 rows a part"", 2D) = ""black"" {}
-        _YAPS_SquashSurfaceOn (""YAPS squash: 1 where a part reads its own surface"", Vector) = (0,0,0,0)
-        _YAPS_SquashReach (""YAPS squash reach per part toward its partner, follow units"", Vector) = (0,0,0,0)
-        _YAPS_SquashAway (""YAPS squash reach per part away from its partner"", Vector) = (0,0,0,0)
-        _YAPS_SquashOut (""YAPS squash reach per part out of the body"", Vector) = (0,0,0,0)
-        _YAPS_SquashIn (""YAPS squash reach per part into the body"", Vector) = (0,0,0,0)
-        _YAPS_SquashSideA (""YAPS squash reach per part across, one way"", Vector) = (0,0,0,0)
-        _YAPS_SquashSideB (""YAPS squash reach per part across, the other way"", Vector) = (0,0,0,0)
-        _YAPS_SquashHangToward (""YAPS squash hang point per part toward its partner, off its rest"", Vector) = (0,0,0,0)
-        _YAPS_SquashHangOut (""YAPS squash hang point per part out of the body"", Vector) = (0,0,0,0)
-        _YAPS_SquashHangAcross (""YAPS squash hang point per part across"", Vector) = (0,0,0,0)
-        _YAPS_SquashPair (""YAPS squash pairs: start, first share; start, first share"", Vector) = (0,0.5,0,0.5)
-        _YAPS_SquashShape (""YAPS squash: flattest, volume kept, widest, contact"", Vector) = (0.6,1,1.5,1)
-        _YAPS_SquashPulse (""YAPS squash test pulse"", Float) = 0
-        _YAPS_SquashPush (""YAPS squash: push gain, push ignored below, arm edge, arms on"", Vector) = (0,0.03,0.25,1)
-        _YAPS_SquashLimbL (""YAPS squash left arm radii: upper, lower, hand"", Vector) = (0.2,0.18,0.25,0)
-        _YAPS_SquashLimbR (""YAPS squash right arm radii: upper, lower, hand"", Vector) = (0.2,0.18,0.25,0)
-        _YAPS_SquashHands (""YAPS squash hands: own gain, others radius, others gain, skin stride"", Vector) = (1,0.05,1,0)
-        _YAPS_SquashTune (""YAPS squash: lying-back weight, strength, bend give, deepest dent"", Vector) = (0.25,1,0.35,0.35)
-        _YAPS_SquashPlug (""YAPS squash plug press gain"", Range(0,2)) = 1
-        [NoScaleOffset] _YAPS_JellyState (""YAPS live tissue state"", 2D) = ""black"" {}
-        _YAPS_JellyLattice (""YAPS live tissue: particles across, up, deep; spacing"", Vector) = (0,0,0,0)
-        [NoScaleOffset] _YAPS_JellyState2 (""YAPS live tissue state, the second part"", 2D) = ""black"" {}
-        _YAPS_JellyLattice2 (""YAPS live tissue: the second part's lattice"", Vector) = (0,0,0,0)
-        [NoScaleOffset] _YAPS_JellyState3 (""YAPS live tissue state, the third part"", 2D) = ""black"" {}
-        _YAPS_JellyLattice3 (""YAPS live tissue: the third part's lattice"", Vector) = (0,0,0,0)
-        [NoScaleOffset] _YAPS_JellyState4 (""YAPS live tissue state, the fourth part"", 2D) = ""black"" {}
-        _YAPS_JellyLattice4 (""YAPS live tissue: the fourth part's lattice"", Vector) = (0,0,0,0)
-        [NoScaleOffset] _YAPS_JellyOwn (""YAPS live tissue parts, per vertex"", 2D) = ""black"" {}
-        _YAPS_JellyParts (""YAPS live tissue: the parts it carries"", Vector) = (0,0,0,0)
-        _YAPS_JellySlap (""YAPS live tissue: a slap's ring, how much (0 none), speed, wavelength, fade"", Vector) = (0,1,0.1,0.4)
-        [NoScaleOffset] _YAPS_SoftRow (""YAPS soft body rows, per vertex"", 2D) = ""black"" {}
-        [NoScaleOffset] _YAPS_SoftTable (""YAPS soft body answers"", 2D) = ""black"" {}
-        _YAPS_SoftDepth (""YAPS soft body depths per pair, 0 unbaked"", Vector) = (0,0,0,0)
-        _YAPS_SoftOut (""YAPS soft body reach per part, outside"", Vector) = (0,0,0,0)
-        _YAPS_SoftIn (""YAPS soft body reach per part, the partner's side"", Vector) = (0,0,0,0)
-        _YAPS_SoftFront (""YAPS soft body reach per part, in front"", Vector) = (0,0,0,0)
-        _YAPS_SoftSideA (""YAPS soft body reach per part, across one way"", Vector) = (0,0,0,0)
-        _YAPS_SoftSideB (""YAPS soft body reach per part, across the other way"", Vector) = (0,0,0,0)
-        _YAPS_SoftBelow (""YAPS soft body across toward the feet per pair, 1 or -1"", Vector) = (0,0,0,0)
 ";
 
         // The name a patch made now would carry, so a rebuild notices shader fixes.
@@ -367,7 +319,7 @@ namespace AvatarBridge
         }
 
         // A shader with one more role: its own if compiled in and current, else the original
-        // repatched with both (a plug on a squash-only copy never bent). Null if the original is gone.
+        // repatched with both (a plug on a socket-only copy never bent). Null if the original is gone.
         public static Shader WithRole(Material patched, Roles role, BridgeReport report) => WithRole(patched, role, report, out _);
 
         // With why it came back null, if it did.
@@ -527,62 +479,12 @@ namespace AvatarBridge
 
         static string MarkLocked(string text) => LockButtonDefault.Replace(text, "${1}1");
 
-        // Writes many copies and imports in two batches (includes, then shaders): each lone
-        // import runs every package's hooks, ~1 min in a large project, and a squash patches
-        // twenty. Failed copies are left to Patch to rewrite and report.
-        public static void Prewrite(IEnumerable<Material> materials, Roles roles = Roles.All)
-        {
-            var list = materials.Where(m => m != null).Distinct().ToList();
-            if (list.Count == 0) return;
-            YapsLock.Prepare(list);
-            // A folder the AssetDatabase has not seen takes no imports into it.
-            if (!AssetDatabase.IsValidFolder(SharedFolder))
-            {
-                Directory.CreateDirectory(SharedFolder);
-                AssetDatabase.Refresh();
-            }
-            var written = Deferred = new List<string>();
-            // Kept across calls in one pass: a caller writing two sets of roles makes two calls.
-            if (Prewritten == null) Prewritten = new Dictionary<string, (string[], int, string, int, bool)>();
-            try
-            {
-                foreach (var m in list) Patch(m, null, out _, out _, roles: roles);
-            }
-            finally
-            {
-                Deferred = null;
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                foreach (bool shaders in new[] { false, true })
-                {
-                    AssetDatabase.StartAssetEditing();
-                    try
-                    {
-                        foreach (string path in written.Distinct().Where(p => p.EndsWith(".shader") == shaders))
-                        {
-                            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
-                            Timing.Imported++;
-                        }
-                    }
-                    finally { AssetDatabase.StopAssetEditing(); }
-                }
-                Timing.ImportMs += clock.ElapsedMilliseconds;
-            }
-        }
-
-        // Set while Prewrite runs: files are written and listed here, never imported one by one.
-        static List<string> Deferred;
-
-        // From a Prewrite to the end of the pass: each patch's edited text, for the second Patch
-        // of the same material in the slot loop. Keyed on everything the edits read, so it cannot
-        // go stale, and dropped at the pass's end because a squash's copies run to megabytes.
-        static Dictionary<string, (string[] Texts, int Passes, string Refusal, int Shadows, bool Frameless)> Prewritten;
-
         // Persistent memo of source to copy, skipping the text edits (10 to 20 s an avatar with many
         // Poiyomi materials). Keyed on edit inputs and the edits' own code; changed or missing copies miss.
         // ponytail: the file only grows, one line a new copy; clear Library to reset it.
         static Dictionary<string, (string[] Paths, long[] Sizes, long[] Times, int Passes, int Shadows, bool Frameless)> Memo;
         // The edits live in these two files. Keyed on the assembly's build, every update and every
-        // recompile missed it all: a big avatar's first squash after one spent 20 s editing.
+        // recompile missed it all: a big avatar's first bake after one spent 20 s editing.
         // ponytail: an edit moved into a third file must join this list.
         static string build;
         static string Build => build ?? (build = "\0" + EditsCode());
@@ -668,13 +570,13 @@ namespace AvatarBridge
         // Never the report: its lines must not move between two runs of the same avatar.
         sealed class Timings
         {
-            public long ErrorMs, MessagesMs, ImportMs, CompileMs;
-            public int ErrorCalls, MessagesCalls, Imported, Patches, Reused, Remembered, Loads, Compiled;
-            public bool Any => Patches + Loads + Imported > 0;
+            public long ErrorMs, MessagesMs, CompileMs;
+            public int ErrorCalls, MessagesCalls, Patches, Remembered, Loads, Compiled;
+            public bool Any => Patches + Loads > 0;
 
             public override string ToString() =>
                 $"compile {CompileMs} ({Compiled} copies), error check {ErrorMs} ({ErrorCalls} calls), messages {MessagesMs} ({MessagesCalls} calls), " +
-                $"prewrite import {ImportMs} ({Imported} files), patches {Patches} ({Reused} from Prewrite, {Remembered} remembered), " +
+                $"patches {Patches} ({Remembered} remembered), " +
                 $"YAPS source loads {Loads}";
         }
 
@@ -692,13 +594,11 @@ namespace AvatarBridge
             {
                 TimedFor = report;
                 Timing = new Timings();
-                Prewritten = null;
             }
             Timing.Patches++;
         }
 
-        // Logs the patcher's work since the last call, then starts over and drops what Prewrite
-        // kept. A pass that cannot log its own is logged by the next one that can, so work left
+        // Logs the patcher's work since the last call, then starts over. A pass that cannot log its own is logged by the next one that can, so work left
         // by anything but `report`'s conversion is dropped unlogged. No `pass`, no line.
         public static void EndPass(string pass, BridgeReport report)
         {
@@ -706,7 +606,6 @@ namespace AvatarBridge
                 Debug.Log($"[AvatarBridge] YAPS shader timing (ms): {pass}: {Timing}");
             TimedFor = report;
             Timing = new Timings();
-            Prewritten = null;
         }
 
         static bool HasError(Shader shader)
@@ -745,9 +644,8 @@ namespace AvatarBridge
                 refusal = "the material has no shader";
                 return null;
             }
-            // An unlocked Poiyomi is patched from its locked stand-in. Prewrite prepares a batch
-            // in one lock; a lone patch prepares its own.
-            if (Deferred == null) YapsLock.Prepare(new[] { material });
+            // An unlocked Poiyomi is patched from its locked stand-in.
+            YapsLock.Prepare(new[] { material });
             var asked = material;
             duplicate |= Duplicate(asked);
             material = YapsLock.Basis(material);
@@ -818,8 +716,6 @@ namespace AvatarBridge
                 }
                 if (lenderPatched == null)
                 {
-                    // A batch write has not compiled the lender yet; the patch after it does.
-                    if (Deferred != null && lender != null) return null;
                     refusal = $"it borrows its passes from \"{use.Key}\", which cannot be patched: " +
                               (lender == null ? "it is not in the project" : why);
                     return null;
@@ -839,9 +735,6 @@ namespace AvatarBridge
             // Before any edit below: the name is taken from the source as it is on disk.
             string hash = NameHash(sourcePath, unit, yaps);
 
-            // A squash patches each material in Prewrite and again in its slot loop, and the
-            // edits below come out the same both times.
-            string key = Prewritten == null ? null : TransformKey(material.shader.name, yaps, unit);
             int patchedPasses = 0;
             string blockRefusal = null;
             bool frameless = false;
@@ -853,16 +746,6 @@ namespace AvatarBridge
             if (remembered != null)
             {
                 Timing.Remembered++;
-            }
-            else if (key != null && Prewritten.TryGetValue(key, out var done))
-            {
-                Timing.Reused++;
-                if (done.Texts != null)
-                    for (int i = 0; i < unit.Count; i++) unit[i].Text = done.Texts[i];
-                patchedPasses = done.Passes;
-                blockRefusal = done.Refusal;
-                skippedShadowPasses = done.Shadows;
-                frameless = done.Frameless;
             }
             else
             {
@@ -899,11 +782,6 @@ namespace AvatarBridge
                     shaderFile.Text = MarkLocked(ShaderSpiPatcher.Rename(shaderFile.Text, newName));
                     InstallShaderGui(shaderFile, material.shader.name,
                         AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(material.shader)));
-                }
-                if (key != null)
-                {
-                    Prewritten[key] = (whole ? unit.Select(f => f.Text).ToArray() : null,
-                        patchedPasses, blockRefusal, skippedShadowPasses, frameless);
                 }
             }
             if (patchedPasses == 0 && lent.Count == 0)
@@ -1295,7 +1173,7 @@ namespace AvatarBridge
             members.TryGetValue("SV_VERTEXID", out string vertexIdField);
             // Poiyomi Pro's tessellated shaders give the same field TEXCOORD6 there, behind an #if
             // this reader does not follow, so the deform read a mesh UV channel and every vertex
-            // took one vertex's squash share and plug frame. A tessellated entry is a real vertex
+            // took one vertex's plug frame. A tessellated entry is a real vertex
             // stage, so it takes its own.
             if (tessellated && vertexIdField != null && members.ContainsKey(TwiceKey + vertexIdField))
             {
@@ -1383,14 +1261,12 @@ namespace AvatarBridge
         // The one list of deforms, for the patched vertex functions and the shadow wrapper alike.
         static string DeformCalls(string id) =>
             $"#ifndef YAPS_NO_PLUG\n    YapsDeform(yapsPosition, yapsNormal, yapsTangent, {id});\n#endif\n" +
-            $"#ifndef YAPS_NO_SOCKET\n    YapsSocketDeform(yapsPosition, yapsNormal, yapsTangent, {id});\n#endif\n" +
-            $"#ifndef YAPS_NO_SQUASH\n    YapsDentDeform(yapsPosition, yapsNormal, yapsTangent, {id});\n#endif\n" +
-            $"#ifndef YAPS_NO_JELLY\n    YapsJellyDeform(yapsPosition, yapsNormal, yapsTangent, {id});\n#endif\n";
+            $"#ifndef YAPS_NO_SOCKET\n    YapsSocketDeform(yapsPosition, yapsNormal, yapsTangent, {id});\n#endif\n";
 
         // Unity's own caster: a wrapper with its exact signature deforms the input, then calls
         // it. The signature is read from the editor's own copy, the one the shader compiles
         // against: 2022.3 returns the position in a struct where older versions had an out
-        // parameter. No tangent, so a skinned plug's shadow stays straight; the dent needs none.
+        // parameter. No tangent, so a skinned plug's shadow stays straight.
         static bool WrapUnityShadowCaster(ShaderSpiPatcher.SourceFile file, string yaps,
             int blockStart, int blockEnd)
         {
@@ -1612,9 +1488,6 @@ namespace AvatarBridge
             // In the text, so the name hashes them and each set of roles is a shader of its own.
             if ((roles & Roles.Plug) == 0) yaps = "#define YAPS_NO_PLUG\n" + yaps;
             if ((roles & Roles.Socket) == 0) yaps = "#define YAPS_NO_SOCKET\n" + yaps;
-            if ((roles & Roles.Squash) == 0) yaps = "#define YAPS_NO_SQUASH\n" + yaps;
-            if ((roles & Roles.Jelly) == 0) yaps = "#define YAPS_NO_JELLY\n" + yaps;
-            else if ((roles & Roles.JellyUnread) != 0) yaps = $"#define YAPS_JELLY_SLOTS {4 - ((int) (roles & Roles.JellyUnread) >> 4)}\n" + yaps;
             return duplicate ? "#define YAPS_DUPLICATE\n" + yaps : yaps;
         }
 
@@ -1635,7 +1508,7 @@ namespace AvatarBridge
             string[] names =
             {
                 "yaps_props.cginc", "yaps_atlas.cginc", "yaps_resolve.cginc", "yaps_deform.cginc",
-                "yaps_socket.cginc", "yaps_dent.cginc", "yaps_jelly.cginc",
+                "yaps_socket.cginc",
             };
             var read = new string[names.Length];
             for (int i = 0; i < names.Length; i++)
@@ -1761,11 +1634,6 @@ namespace AvatarBridge
                 if (!File.Exists(path)) created.Add(path);
                 File.WriteAllText(path, file.Text);
                 written.Add(path);
-            }
-            if (Deferred != null)
-            {
-                Deferred.AddRange(written);
-                return null;
             }
 
             // Includes first: importing the shader is what compiles it, and

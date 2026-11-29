@@ -8,25 +8,25 @@ using UnityEngine;
 namespace AvatarBridge.Regression
 {
     // A controller whose transitions name a parameter it lacks makes Unity log an error each time
-    // it is built. Reading the avatar's clips built it, so the squash inspector logged the whole
-    // list again on every redraw. The clips must all still be found, through an override too.
-    //   -executeMethod AvatarBridge.Regression.SquashQuietControllerTest.Run
-    public static class SquashQuietControllerTest
+    // it is built. Reading the avatar's clips built it, so a window reading them on every redraw
+    // logged the whole list each time. The clips must all still be found, through an override too.
+    //   -executeMethod AvatarBridge.Regression.ClipsQuietControllerTest.Run
+    public static class ClipsQuietControllerTest
     {
-        [MenuItem("Tools/Avatar Bridge/Dev/Tests/Squash reads a broken controller quietly")]
+        [MenuItem("Tools/Avatar Bridge/Dev/Tests/Clips read from a broken controller quietly")]
         public static void Run()
         {
-            const string dir = "Assets/SquashQuietControllerTest";
+            const string dir = "Assets/ClipsQuietControllerTest";
             int errors = 0;
             void Count(string text, string _, LogType type)
             {
                 if (type == LogType.Error && text.Contains("does not exist")) errors++;
             }
-            var root = new GameObject("SquashQuietControllerTest");
+            var root = new GameObject("ClipsQuietControllerTest");
             bool ok = false;
             try
             {
-                AssetDatabase.CreateFolder("Assets", "SquashQuietControllerTest");
+                AssetDatabase.CreateFolder("Assets", "ClipsQuietControllerTest");
                 var controller = AnimatorController.CreateAnimatorControllerAtPath(dir + "/Broken.controller");
                 var a = new AnimationClip { name = "A" };
                 var b = new AnimationClip { name = "B" };
@@ -59,19 +59,19 @@ namespace AvatarBridge.Regression
                 Application.logMessageReceived -= Count;
                 bool all = clips.Contains(a) && clips.Contains(b) && clips.Contains(swapped);
                 ok = errors == 0 && all;
-                Debug.Log($"[SquashQuietControllerTest] {(errors == 0 ? "ok  " : "WRONG")} {errors} errors logged reading the clips");
-                Debug.Log($"[SquashQuietControllerTest] {(all ? "ok  " : "WRONG")} found {clips.Count} clips: {string.Join(", ", clips.ConvertAll(c => c.name))}");
+                Debug.Log($"[ClipsQuietControllerTest] {(errors == 0 ? "ok  " : "WRONG")} {errors} errors logged reading the clips");
+                Debug.Log($"[ClipsQuietControllerTest] {(all ? "ok  " : "WRONG")} found {clips.Count} clips: {string.Join(", ", clips.ConvertAll(c => c.name))}");
             }
             catch (Exception e)
             {
-                Debug.Log($"[SquashQuietControllerTest] WRONG threw {e}");
+                Debug.Log($"[ClipsQuietControllerTest] WRONG threw {e}");
             }
             finally
             {
                 Application.logMessageReceived -= Count;
                 UnityEngine.Object.DestroyImmediate(root);
                 AssetDatabase.DeleteAsset(dir);
-                Debug.Log(ok ? "[SquashQuietControllerTest] PASS" : "[SquashQuietControllerTest] FAIL");
+                Debug.Log(ok ? "[ClipsQuietControllerTest] PASS" : "[ClipsQuietControllerTest] FAIL");
             }
         }
     }

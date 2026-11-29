@@ -39,9 +39,7 @@ namespace AvatarBridge
         VisualElement _legacy;
         // Each action reports under its own button. Results never go through the scan summary,
         // which every rescan rewrites.
-        BridgeElements.NoticeBox _next, _addStatus, _propStatus, _tidyStatus, _squashStatus, _squashState;
-        VisualElement _squashRemove;
-        Button _squashAdd;
+        BridgeElements.NoticeBox _next, _oldBuild, _addStatus, _propStatus, _tidyStatus;
         Button _addHole, _addRing, _makePlug;
         BridgeElements.PrimaryButton _build;
         ObjectField _picker;
@@ -90,7 +88,7 @@ namespace AvatarBridge
             _pages.Add(Footer());
         }
 
-        // What the last Build and squash said, for a bug report: YAPS writes no report file, and the
+        // What the last Build said, for a bug report: YAPS writes no report file, and the
         // window's notes go when it closes.
         static string _lastBuild, _lastBuildCounts;
 
@@ -106,13 +104,10 @@ namespace AvatarBridge
         internal static string Diagnostics(bool full, Transform target)
         {
             var sb = new System.Text.StringBuilder();
-            if (_lastBuildCounts != null || YapsSquash.LastSaid != null) sb.AppendLine();
-            if (_lastBuildCounts != null) sb.AppendLine($"Last Build:    {_lastBuildCounts}");
-            if (YapsSquash.LastSaid != null) sb.AppendLine($"Last squash:   {(YapsSquash.LastBuilt ? "built" : "refused")}");
+            if (_lastBuildCounts != null) sb.AppendLine().AppendLine($"Last Build:    {_lastBuildCounts}");
             if (!full) return sb.ToString();
             if (!string.IsNullOrEmpty(_lastBuild)) sb.AppendLine().AppendLine("What Build did:").AppendLine(_lastBuild);
-            if (YapsSquash.LastSaid != null) sb.AppendLine().AppendLine("What the squash said:").AppendLine("  " + YapsSquash.LastSaid);
-            if (target != null) sb.AppendLine().AppendLine("Squash now:").AppendLine("  " + YapsSquash.Status(target, out _));
+            if (target != null && YapsLeftovers.Has(target)) sb.AppendLine().AppendLine("Old squash or live tissue build still on the avatar.");
             return sb.ToString();
         }
 
@@ -126,7 +121,7 @@ namespace AvatarBridge
                 {
                     EditorGUIUtility.systemCopyBuffer = BridgeLinks.YapsDiagnostics(Diagnostics(true, _target != null ? _target.transform : null));
                     ShowNotification(new GUIContent("Diagnostics copied"));
-                }, "Copies your versions and what the last Build and squash said, line by line, to paste into a bug report."));
+                }, "Copies your versions and what the last Build said, line by line, to paste into a bug report."));
         }
 
         // --- the setup page --------------------------------------------------
@@ -151,6 +146,9 @@ namespace AvatarBridge
             // What to do next, from the scan and the selection.
             _next = BridgeElements.Notice(Tone.Info, "");
             have.Body.Add(_next);
+            // Shown only on an avatar that still wears one.
+            _oldBuild = BridgeElements.Notice(Tone.Warn, OldBuild, null, BridgeElements.Btn("Clean up leftovers", () => Tidy(_oldBuild)));
+            have.Body.Add(_oldBuild);
 
             have.Section("Add");
             _addHole = BridgeElements.Btn("Add a hole", () => AddSocket(YapsSocket.SocketKind.Hole));
@@ -182,7 +180,6 @@ namespace AvatarBridge
             build.Body.Add(_buildLog);
             _pages.Add(build);
 
-            BuildSquashCard();
             BuildToolsCard();
 
             // Present, say where; absent, say where to get it.
@@ -201,98 +198,6 @@ namespace AvatarBridge
             _pages.Add(also);
 
             Pick(_target != null ? _target : Selection.activeGameObject);
-        }
-
-        // A build over the body's own materials, not a row like a plug or socket, so a card.
-        void BuildSquashCard()
-        {
-            var squash = new BridgeElements.Card("Squash", "soft parts that press together and dent", false).Remember("Yaps.Squash");
-            squash.Body.Add(BridgeElements.Hint(
-                "Breasts and butt flatten against each other and dent under anyone's hand, in the body shader. " +
-                "Live tissue, which also jiggles them and lets any hand grip and slap them, is an experimental switch on the YAPS Squash component, off by default. " +
-                "No sync cost. Found by bone name, or pick the bones or paint a patch on the component."));
-            squash.Body.Add(BridgeElements.Notice(Tone.Bad, YapsSquash.Experimental));
-            // Whether it is there at all, before any button: a tester could not tell.
-            _squashState = BridgeElements.Notice(Tone.Info, "");
-            squash.Body.Add(_squashState);
-            // One way in: it goes straight on when the bone names find the parts, and the
-            // component then holds the parts, testing and knobs. Strong, not primary: that is
-            // Bake every plug.
-            _squashAdd = BridgeElements.Btn("Add squash", OpenSquash, null, ButtonKind.Strong);
-            squash.Body.Add(BridgeElements.ButtonRow(_squashAdd));
-            // Shown only with something to remove: beside "Not built yet" it read as a build.
-            _squashRemove = BridgeElements.ButtonRow(
-                BridgeElements.Btn("Remove squash", RemoveSquash,
-                    "Puts every layer back on its own material, points the toggles back too, and removes the YAPS Squash component with its parts and painted regions.", ButtonKind.Danger));
-            squash.Body.Add(_squashRemove);
-            _squashStatus = Status();
-            squash.Body.Add(_squashStatus);
-            _pages.Add(squash);
-        }
-
-        // The component in the Inspector, added first on an avatar that has none: its steps start
-        // with the parts, before anything is built.
-        void OpenSquash()
-        {
-            if (_target == null)
-            {
-                _squashStatus.Set("Pick an avatar in step 1 first.", Tone.Warn);
-                return;
-            }
-            var root = _target.transform;
-            if (!YapsSquash.Has(root) && !YapsSquash.Accepted()) return;
-            bool fresh = YapsSquash.SettingsOf(root) == null;
-            var settings = YapsSquash.Ensure(root);
-            // Parts the bone names find go straight on; without any, the component asks for them.
-            if (fresh && YapsSquash.NamedPairs(root, out _).Count > 0)
-            {
-                string said = YapsSquash.Build(root, out bool ok);
-                _squashStatus.Set(ok ? said + " Test and tune it on the YAPS Squash component, selected in the Inspector." : said, ok ? Tone.Good : Tone.Warn);
-            }
-            else _squashStatus.Set(YapsSquash.Has(root)
-                ? $"Selected on \"{settings.name}\" in the Inspector: test and tune it, or change the parts and rebuild."
-                : $"Selected on \"{settings.name}\" in the Inspector: pick the bones or paint a patch, then press Squash these parts.", Tone.Info);
-            YapsSquash.Show(settings);
-            ShowSquashState();
-        }
-
-        void RemoveSquash()
-        {
-            var settings = _target != null ? YapsSquash.SettingsOf(_target.transform) : null;
-            if (_target == null || settings == null && !YapsSquash.Has(_target.transform) && YapsSquash.Worn(_target.transform) == 0)
-            {
-                _squashStatus.Set("Nothing to remove: the avatar picked in step 1 has no squash.", Tone.Info);
-                return;
-            }
-            if (!YapsSquash.Strip(_target.transform, YapsSwapFollow.RunnableClips(_target.transform)))
-            {
-                _squashStatus.Set(YapsNativeBuilder.NotInPlayMode, Tone.Warn);
-                return;
-            }
-            // The whole feature goes: a component left behind read as a failed remove. Its own
-            // Inspector button is the one that keeps the parts for a rebuild.
-            if (settings != null) Undo.DestroyObjectImmediate(settings);
-            _squashStatus.Set(settings != null
-                ? "Squash removed, with its YAPS Squash component, parts and painted regions. Every layer and toggle is back on its own material. Ctrl+Z brings the component back."
-                : "Squash removed. Every layer and toggle is back on its own material.", Tone.Good);
-            ShowSquashState();
-        }
-
-        void ShowSquashState()
-        {
-            if (_squashState == null) return;
-            if (_target == null)
-            {
-                _squashState.Set("Pick an avatar in step 1 to see whether it has squash.", Tone.Info);
-                if (_squashRemove != null) _squashRemove.style.display = DisplayStyle.None;
-                return;
-            }
-            string state = YapsSquash.Status(_target.transform, out var tone);
-            _squashState.Set(state, tone);
-            var t = _target.transform;
-            if (_squashAdd != null) _squashAdd.text = YapsSquash.SettingsOf(t) != null ? "Open squash" : "Add squash";
-            if (_squashRemove != null)
-                _squashRemove.style.display = YapsSquash.SettingsOf(t) != null || YapsSquash.Has(t) || YapsSquash.Worn(t) > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         // Props, the legacy channel, the scene view and tidying: used now and then, so collapsed.
@@ -346,28 +251,44 @@ namespace AvatarBridge
 
             // What a socket or plug deleted by hand leaves behind.
             tools.Section("Tidy");
-            tools.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Clean up leftovers", () =>
-            {
-                if (_target == null)
-                {
-                    _tidyStatus.Set("Pick an avatar or prop in step 1 first.", Tone.Warn);
-                    return;
-                }
-                if (RefusedPlaying(_tidyStatus)) return;
-                var done = YapsRemover.Sweep(_target.transform);
-                _tidyStatus.Set(done.Count == 0
-                    ? "Nothing left behind."
-                    : $"Cleaned up {BridgeElements.Count(done.Count, "leftover", "leftovers")}: " + string.Join("; ", done) + ". One undo step.",
-                    Tone.Good);
-                foreach (var line in done) Debug.Log("[YAPS] Cleaned up " + line);
-                Rescan();
-            }, "Removes what a socket or plug deleted by hand left behind: layers, parameters, " +
+            tools.Body.Add(BridgeElements.ButtonRow(BridgeElements.Btn("Clean up leftovers", () => Tidy(_tidyStatus), "Removes what a socket or plug deleted by hand left behind: layers, parameters, " +
                "menu toggles and marker objects. Material swaps naming a YAPS material that was " +
-               "deleted go back on what they held before.")));
+               "deleted go back on what they held before. An old squash or live tissue build comes off too.")));
             tools.Body.Add(BridgeElements.Hint("A row's Remove button takes a plug or socket out in one undo step."));
             _tidyStatus = Status();
             tools.Body.Add(_tidyStatus);
             _pages.Add(tools);
+        }
+
+        // What a socket or plug deleted by hand, or an old squash or live tissue build, left behind.
+        // The result goes under the button pressed, after the rescan that hides the notice.
+        void Tidy(BridgeElements.NoticeBox status)
+        {
+            if (_target == null)
+            {
+                status.Set("Pick an avatar or prop in step 1 first.", Tone.Warn);
+                return;
+            }
+            if (RefusedPlaying(status)) return;
+            var done = YapsRemover.Sweep(_target.transform);
+            foreach (var line in done) Debug.Log("[YAPS] Cleaned up " + line);
+            Rescan();
+            status.Set(done.Count == 0
+                ? "Nothing left behind."
+                : $"Cleaned up {BridgeElements.Count(done.Count, "leftover", "leftovers")}: " + string.Join("; ", done) + ". One undo step.",
+                Tone.Good);
+        }
+
+        const string OldBuild = "This avatar still has squash or live tissue from an older YAPS. Both are out of YAPS for now: " +
+                                "Clean up leftovers puts every layer and toggle back on its own material.";
+
+        // An open Inspector is focused rather than reopened: the menu route logged a Unity-internal
+        // NullReferenceException on 2022.3.58f1.
+        static void FrontInspector()
+        {
+            foreach (var w in Resources.FindObjectsOfTypeAll<EditorWindow>())
+                if (w.GetType().Name == "InspectorWindow") { w.Focus(); return; }
+            EditorApplication.ExecuteMenuItem("Window/General/Inspector");
         }
 
         // A sentence beside the one button or link it is about.
@@ -496,7 +417,6 @@ namespace AvatarBridge
                 _addStatus?.Hide();
                 _propStatus?.Hide();
                 _tidyStatus?.Hide();
-                _squashStatus?.Hide();
             }
             _target = top;
             if (_picker != null && _picker.value != top) _picker.SetValueWithoutNotify(top);
@@ -606,7 +526,8 @@ namespace AvatarBridge
             if (_foundBody == null) return;
             _foundBody.Clear();
             RefreshSelection();
-            ShowSquashState();
+            if (_target != null && YapsLeftovers.Has(_target.transform)) _oldBuild?.Set(OldBuild, Tone.Warn);
+            else _oldBuild?.Hide();
             if (_target == null)
             {
                 // The notice below says it, so the faint line would only repeat it.
@@ -684,7 +605,7 @@ namespace AvatarBridge
                         if (captured.Root == null) { RescanLater(); return; }
                         Selection.activeTransform = captured.Root;
                         EditorGUIUtility.PingObject(captured.Root);
-                        YapsSquash.FrontInspector();
+                        FrontInspector();
                     }, "Selects it and opens its Inspector."));
                     // Remove: out entire, after a dialog saying what goes.
                     actions.Add(BridgeElements.Btn("Remove", () =>

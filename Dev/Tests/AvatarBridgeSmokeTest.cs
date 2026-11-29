@@ -553,8 +553,8 @@ namespace AvatarBridge.Regression
             {
                 var names = TesterSections.Names.ToList();
 #if AVATARBRIDGE_YAPS
-                Check(names.Contains("Squash") && names.Contains("Plugs and sockets"),
-                    "squash and plug sections registered, got: " + string.Join(", ", names));
+                Check(names.Contains("Plugs and sockets") && !names.Contains("Squash"),
+                    "the plug section registered, and no squash section, got: " + string.Join(", ", names));
 #else
                 Check(names.Count == 0, "no sections without the add-on, got: " + string.Join(", ", names));
 #endif

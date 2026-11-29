@@ -161,7 +161,7 @@ namespace AvatarBridge.Yaps
             string path = m != null ? AssetDatabase.GetAssetPath(m) : null;
             if (string.IsNullOrEmpty(path)) return false;
             return path.Replace('\\', '/').Split('/').Reverse().Skip(1).Contains("YAPS")
-                   || (AssetImporter.GetAtPath(path)?.userData ?? "").StartsWith(YapsSquash.Mark);
+                   || (AssetImporter.GetAtPath(path)?.userData ?? "").StartsWith(YapsLeftovers.Mark);
         }
 
         // Remembered keys whose material is gone: the copy was deleted by hand.

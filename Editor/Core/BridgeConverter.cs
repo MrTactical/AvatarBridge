@@ -243,9 +243,6 @@ namespace AvatarBridge
                     // After every bake, before the rename: swaps need renderer paths as the clips still spell them.
                     Pass("Point material swaps at the baked material",
                          YapsConverter.RepointSwappedMaterials, PassTraits.EditsClips),
-                    // After the bake's swaps point at the bake: the squash copies what the
-                    // avatar ends up wearing and points those swaps on again.
-                    Pass("Squash soft parts", YapsSquash.Run, PassTraits.EditsClips),
                     // Last clip pass: it renames objects and their paths, so a later path write would address nothing.
                     Pass("Rename YAPS objects", YapsRename.Run, PassTraits.EditsClips),
                     // Reads only, once every path is final.

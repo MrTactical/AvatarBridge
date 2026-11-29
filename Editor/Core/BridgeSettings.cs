@@ -133,9 +133,6 @@ namespace AvatarBridge
         public bool syncHapticsForOsc = false;
         // So the author's depth reactions play for the room. 32 bits per depth parameter.
         public bool syncSocketDepthForOthers = false;
-        // Needs the YAPS add-on. The live tissue on top is the YAPS Squash component's own
-        // switch, off by default.
-        public bool squashSoftParts = false;
         // Comma-separated parameter prefixes and layer-name substrings.
         public string extraStripKeywords = "";
         // Curves writing material properties the shader lacks, the
