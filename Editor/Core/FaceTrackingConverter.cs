@@ -116,6 +116,10 @@ namespace AvatarBridge
             faceTracking.AutoSelectFaceTrackingShapes();
             int made = bestIsUnified ? MakeMissingShapes(ctx, faceTracking, bestMesh) : 0;
             int unsided = FillUnsidedShapes(faceTracking, bestMesh);
+            // From CCK 4.0.3 a new component keeps an expression list, the game reads the list and
+            // the CCK rewrites the slots from it, so the shapes written above into the slots were lost.
+            // Older CCKs have no list.
+            typeof(CVRFaceTracking).GetMethod("ConvertToNewFormat")?.Invoke(faceTracking, null);
 
             int mapped = faceTracking.FaceBlendShapes.Count(s => !string.IsNullOrEmpty(s) && s != "-none-");
             EditorUtility.SetDirty(faceTracking);
@@ -504,7 +508,13 @@ namespace AvatarBridge
             {
                 return list;
             }
-            return fallback;
+            // CCK 4.0.3 moved the lists to CVRFaceTrackingExpressions.
+            var mode = fieldName == "LegacyShapeNames"
+                ? CVRFaceTracking.CVRFaceTrackingExpressionsMode.Legacy
+                : CVRFaceTracking.CVRFaceTrackingExpressionsMode.UnifiedExpressions;
+            var moved = typeof(CVRFaceTracking).Assembly.GetType("ABI.CCK.Components.CVRFaceTrackingExpressions")
+                ?.GetMethod("GetOldSlotNames")?.Invoke(null, new object[] { mode }) as string[];
+            return moved != null && moved.Length > 0 ? moved : fallback;
         }
 
         // Face-tracking add-ons recognised by their installer's type, under the name users know.

@@ -641,6 +641,35 @@ give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The ga
 (frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
 hitches past the 0.1 s stale limit reset the mass.
 
+### 64. CCK 4.0.3-Preview.1. Joe, 2026-11-29. Three fixes FIXED on dev and verified the same day
+**Verified 2026-11-29.** `FaceTrackingEntriesTest` passes on 4.0.3 and 4.0.1. On 4.0.3 it fails
+without the fixes (the face mesh goes undetected) and with only `ConvertToNewFormat` taken out (15
+of 17 slots listed, the sideless smile missing). `CckContractProbe` OK on both (its
+`SettingsType` entry named the wrong namespace and is fixed). compile-check: all seven shapes on
+both. check-defines: all eight on 4.0.1; on 4.0.3 the four without DynamicBone (the test project
+has none). Still open: the 144 expressions and the `machineName` route below.
+
+Diffed against 4.0.1 (`Scripts/` only):
+- **Face tracking entries.** A new `CVRFaceTracking` starts in the entries format (`Reset` sets
+  `version = 1`); the game reads `ExpressionEntries` (live on 2026.3.0 stable) and `OnValidate`
+  rewrites `FaceBlendShapes` from them. Shapes the converter put in the slots after the CCK's matcher
+  (`MakeMissingShapes`, `FillUnsidedShapes`) were dropped. Fixed: `ConvertToNewFormat()` by
+  reflection after the fills.
+- **Detection lists.** The private `LegacyShapeNames`/`UnifiedShapeNames` moved to
+  `CVRFaceTrackingExpressions.GetOldSlotNames`, so `ReadShapeList` fell back to 18 names (of 37 and
+  88) and face meshes could go undetected. It now reads the moved lists.
+- The entries format knows 144 Unified expressions (eye look and closed, blended ones) against 88
+  old slots. `ConvertToNewFormat` and the built shapes cover the old slots only.
+- **Animator update mode** other than Normal is an upload error (`AnimatorUpdateModeRootStep`).
+  `CvrSetup` now sets Normal. No avatar in the project uses another mode.
+- **Parameter stream** gains local/global scale XYZ (513-515, 533-535) and gesture left/right
+  (1150-1151), nightly.5 and later. Explicit values, nothing shifts.
+- **New:** an entry can drive a local `#` Float (`machineName`) instead of a blendshape; it errors
+  unless the name starts with `#` and is a Float on the avatar animator. A route for animator face
+  tracking rigs on native tracking (item 50). Synced `v2/` parameters beside the component warn
+  (`FACE_TRACKING_APP_PARAMETERS`): Keep mode outputs will show it. Mixed expression modes across
+  components and a blendshape missing from the face mesh are errors.
+
 ### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
 **Toolkit card (2026-11-28 night).** With CCK 4 the **Check before upload** card runs the CCK's own

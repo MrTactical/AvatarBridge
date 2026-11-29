@@ -30,7 +30,7 @@ namespace AvatarBridge.Regression
             {
                 "Static", "Parameter", "Random",
             }),
-            ("ABI.CCK.Components.CVRAdvancedSettingsEntry+SettingsType", new[]
+            ("ABI.CCK.Scripts.CVRAdvancedSettingsEntry+SettingsType", new[]
             {
                 "Toggle", "Dropdown", "Color", "Slider", "Joystick2D", "Joystick3D",
                 "InputSingle", "InputVector2", "InputVector3",

@@ -460,6 +460,8 @@ namespace AvatarBridge
             if (animator != null)
             {
                 animator.runtimeAnimatorController = master;
+                // CVR forces Normal in game and CCK 4.0.3 refuses the upload otherwise.
+                animator.updateMode = AnimatorUpdateMode.Normal;
             }
             EditorUtility.SetDirty(ctx.CvrAvatar);
         }
