@@ -245,6 +245,13 @@ namespace AvatarBridge
         internal static Action<string, Vector3[], Vector2[], Vector3[][], Vector3[]> SoftBakedForTest;
 
         internal static string LastSaid;
+
+        // A big avatar's build from the button runs past a minute with nothing on screen.
+        static bool Showing;
+        static void Step(string what, float done)
+        {
+            if (Showing) EditorUtility.DisplayProgressBar("YAPS squash", what, done);
+        }
         internal static bool LastBuilt;
 
         public static string Build(Transform root, out bool built)
@@ -265,16 +272,22 @@ namespace AvatarBridge
             var jelly = (on: new List<string>(), refused: new List<string>());
             try
             {
+                Showing = true;
+                Step("Finding the soft parts", 0f);
                 said = Add(root, folder, out built);
                 if (built)
                 {
+                    Step("Following the animations that swap materials", 0.75f);
                     said += " " + FollowSwaps(root, clips, folder, null);
+                    Step("Putting parts on the live tissue", 0.85f);
                     jelly = YapsJelly.On(root, jellyAt, null);
                     BakeIfDented(root);
                 }
             }
             finally
             {
+                Showing = false;
+                EditorUtility.ClearProgressBar();
                 Reuse = null;
                 PendingSoft = null;
                 Measured = default;
@@ -477,6 +490,7 @@ namespace AvatarBridge
             }
 
             Lap("Skins");
+            Step("Measuring the soft parts", 0.1f);
             var parts = new List<Part>();
             var rests = new List<Transform>();
             var backs = new List<Transform>();
@@ -591,9 +605,16 @@ namespace AvatarBridge
             var jelly = PartsOf(root, out _);
             Measured = (root, jelly);
             var jellyOwn = new Dictionary<SkinnedMeshRenderer, Texture2D>();
-            if (jelly != null)
-                foreach (var kv in jelly.shares)
-                    if (JellyMoves(kv.Key.sharedMesh, -1, kv.Value)) jellyOwn[kv.Key] = JellyOwn(kv.Value, folder, $"{root.name} {kv.Key.name} jelly parts.asset");
+            // Each texture written alone cost 190 ms on a large project, about 10 s an avatar.
+            YapsNativeBuilder.EnsureFolderPublic(folder);
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                if (jelly != null)
+                    foreach (var kv in jelly.shares)
+                        if (JellyMoves(kv.Key.sharedMesh, -1, kv.Value)) jellyOwn[kv.Key] = JellyOwn(kv.Value, folder, $"{root.name} {kv.Key.name} jelly parts.asset");
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             if (parts.Count == 0 && jellyOwn.Count == 0) return string.Join("; ", log);
             Lap("Measure");
             if (MeasuredForTest != null) return string.Join("; ", log);
@@ -633,8 +654,16 @@ namespace AvatarBridge
             var still = new HashSet<int>();
             var bodySkin = regions != null ? skins.First(s => s.smr == regions.body) : named;
             Lap("Arms");
-            var shared = Shares(skins, bodySkin, root.name, folder, jellyOwn.ContainsKey);
-            var swings = Swings(shared, skins, bodySkin, parts, root.name, folder, log);
+            Step("Finding what each material moves", 0.25f);
+            List<(SkinnedMeshRenderer smr, Texture2D own, Vector4[] shares)> shared;
+            Dictionary<SkinnedMeshRenderer, Texture2D> swings;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                shared = Shares(skins, bodySkin, root.name, folder, jellyOwn.ContainsKey);
+                swings = Swings(shared, skins, bodySkin, parts, root.name, folder, log);
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             Lap("Shares");
             // The jelly's On follows every build and re-patches each copy to the roles it reads with
             // every part on; patched to those here, the squash's own compile is the only one.
@@ -656,6 +685,7 @@ namespace AvatarBridge
                 }
             });
             Lap("Soft body");
+            Step("Writing the shader copies", 0.35f);
             // Layers the wearer left out stay on their own material, still, by their choice. So
             // does a baked plug: it bends on its own and lies on no skin, so it is never what a
             // squashed part shows through, and a share on top of the bend only adds a compile.
@@ -665,6 +695,7 @@ namespace AvatarBridge
                     .Where((m, slot) => m != null && !leave.Contains(m) && !YapsMarks.IsBakedMaterial(m) && Takes(x.smr, slot, x.shares)))
                 .Where(m => !m.HasProperty("_YAPS_DentOwn")), final(YapsShaderPatcher.Roles.Squash));
             Lap("Prewrite");
+            Step("Putting the copies on the avatar", 0.6f);
             // A slot moves for the dent or for the jelly.
             bool Takes(SkinnedMeshRenderer smr, int slot, Vector4[] shares) => Moves(smr.sharedMesh, slot, shares) ||
                 jelly != null && jellyOwn.ContainsKey(smr) && JellyMoves(smr.sharedMesh, slot, jelly.shares[smr]);

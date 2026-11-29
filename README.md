@@ -1348,6 +1348,9 @@ so it comes first here.
 - **Slaps.** A slap ripples out from where it lands.
 - **Pairs press.** Left and right press against each other.
 - **Your own limbs press it too**, and so do the avatar's own cloth colliders.
+- **A floor.** A plane collider in the part's own cloth (MagicaCloth or Dynamic Bone) flattens
+  the skin pressed past it, and the skin holds where it touched. The cloth still stops the bones
+  at it. Not yet confirmed in game.
 
 Neither avatar needs anything set up for another player's hands to work.
 
@@ -1355,7 +1358,7 @@ Neither avatar needs anything set up for another player's hands to work.
 
 - **It does not move the part.** The avatar's physics do the moving and the tissue only the
   touching. Another player's hand pushes the bones through the cloth, as on the source avatar.
-- Walls, tables and dropped props do not press it.
+- Walls, tables, the world's floor and dropped props do not press it. Only a plane on the avatar does.
 - Past 4 m from a viewer, or well behind where the viewer looks, it holds its shape.
 - At flight speed it eases to rest from 5 m/s and holds its shape past 7 m/s.
 - Left alone, it settles onto its bones and holds, so walking and running never stretch it. It
@@ -1849,7 +1852,7 @@ controller*. After a run it shows the count of errors and warnings instead. A bu
 
 | card | button | what it does |
 |---|---|---|
-| **Check before upload** | **Check** | Reads only. Names what the CCK's Upload button will refuse and anything the upload drops (see [no Upload button](#the-cck-shows-no-upload-button-or-the-uploaded-avatar-is-missing-something)), components ChilloutVR deletes on load, materials that lost their YAPS shader (with the add-on), the 3200-bit sync budget, parameters used but never declared (and the reverse), menu entries whose type disagrees with the animator, shaders that draw into one eye, and bone cloth with no root bones. With no animator controller on the avatar, the animator checks are skipped and a row says so |
+| **Check before upload** | **Check** | Reads only. Names what the CCK's Upload button will refuse (with CCK 4, by running the CCK's own validation) and anything the upload drops (see [no Upload button](#the-cck-shows-no-upload-button-or-the-uploaded-avatar-is-missing-something)), components ChilloutVR deletes on load, materials that lost their YAPS shader (with the add-on), the 3200-bit sync budget, parameters used but never declared (and the reverse), menu entries whose type disagrees with the animator, shaders that draw into one eye, and bone cloth with no root bones. With no animator controller on the avatar, the animator checks are skipped and a row says so |
 | **What this avatar does** | **Survey it** | Reads only. Names features built and never wired, toggles a layer above always overrides, animator states nothing can reach, states with no motion (with Write Defaults off, one of those puts the body in the bicycle pose), menu controls nothing reads, parameters that lost their driver, and objects that could be ChilloutVR props |
 | **What this avatar costs** | **Weigh it**, **Fix it**, **Put the textures back** | **Weigh it** reads only: texture memory, contacts, triangles, cloth and more. **Fix it** shrinks textures and removes meshes nothing can show. Detail below |
 | **Free wins** | **Tidy it** | Removes empty layers and parameters nothing uses, in a copy of the controller. Detail below |
@@ -1858,6 +1861,7 @@ controller*. After a run it shows the count of errors and warnings instead. A bu
 | **Audio limits** | **Clamp audio sources** | Sets every audio source to values ChilloutVR handles: doppler off, distance floors and caps, fully 3D |
 | **Mesh bounds** | **Fix mesh bounds** | Resizes skinned mesh bounds to the avatar's own volume plus clearance, so meshes stop vanishing at the screen's edge |
 | **PhysBones to cloth** | **Convert PhysBones** | Converts PhysBones still on a ChilloutVR avatar, in place. Shown only with the VRChat SDK installed. Detail below |
+| **VRChat accessories** | **Convert accessories**, **Re-attach**, **Detach** | Converts VRChat accessories dropped onto a ChilloutVR avatar, in place, with their toggles, and remembers them. Shown only with the VRChat SDK installed. Detail below |
 | **Height slider** | **Add height slider** | Adds the same slider as [**Add height scaler**](#manual-options-what-the-avatar-cant-tell-you) to an avatar already on ChilloutVR. Needs an animator controller on the avatar, and is refused on the CCK's stock controller. Pressing it twice adds nothing the second time. Ctrl+Z removes it |
 | **Store description** | **Write description** | Writes the [description](#store-description), types it into the upload page when that is open and its box is empty, and copies it to the clipboard |
 | **Merge animators** | **Merge** | Copies layers and parameters from any source controllers into a target. Written to a copy beside the target by default. Clips and masks are shared, same-named layers are renamed, a parameter with two types keeps the target's and is named. A synced layer is left out and named |
@@ -1932,6 +1936,43 @@ its VRChat descriptor.
 **The CCK's Create Controller undoes part of it.** Toggles the CVRAvatar's own menu makes are
 written afresh by every **Create Controller** and lose the rewiring. The report names them. To
 rebuild: Ctrl+Z on the card, then **Create Controller**, then the card again.
+
+</details>
+
+<details>
+<summary>VRChat accessories: detail</summary>
+
+For a ChilloutVR avatar you want to dress in clothing or props made for VRChat.
+
+- Drop each accessory onto the avatar in the Hierarchy where you would on a VRChat avatar: on the
+  root, or on a bone for one with no Armature Link. The card finds each one by its VRChat, VRCFury
+  or Modular Avatar components.
+- Each run converts a copy of the avatar with the accessories on it, with the Convert tab's options
+  except **Resize oversized textures**. Only what that conversion made for the accessories comes
+  back: their objects, their cloth and their links to the avatar's bones. The avatar's own objects
+  are left as they are.
+- Files the conversion made for them, and the controller copy below, stay in a new **Accessories**
+  folder in the avatar's output folder. The rest of that conversion is deleted, and with nothing to
+  keep, so is the folder.
+- Their toggles come too: the animator layers the conversion made for them, with the parameters and
+  menu entries those use, go into a copy of the avatar's controller (and of its override controller),
+  wired in its place. Its own controller is never edited, since other avatars may share it. A
+  parameter the accessories read as a Float and the avatar holds as a Bool or Int becomes a Float
+  in the copy, as a full conversion does, with the avatar's own conditions on it rewritten; any
+  other type clash is named, and so is a sync budget pushed past 3200 bits.
+- One that Armature Link or a bone proxy moves under a bone comes back there. One the conversion
+  removed is left as it was, and the report says so. One with nothing to show, only a menu or a
+  controller (a locomotion prefab, say), goes when its toggles come, and stays when none do. A
+  failed VRCFury or Modular Avatar bake changes nothing.
+- Each press is remembered in its folder. **Re-attach** drops the same prefabs where they were and
+  converts them again, for example after the avatar is reconverted; any still there unconverted,
+  after Ctrl+Z say, convert where they are. **Detach** takes off the newest press still on, its
+  objects and menu entries, and wires the controller from before it back in place of the copy;
+  press it again for the press before. The press's files stay in its folder. An accessory that was
+  not a prefab has to be dropped again by hand.
+- Refused on an avatar that still has its VRChat descriptor: convert that in the Convert tab, with
+  the accessories on it.
+- Ctrl+Z undoes the whole run. The folder stays.
 
 </details>
 
@@ -2307,6 +2348,8 @@ Bipeds are not affected by any of this.
   pose](#the-avatar-stands-in-a-bent-rest-pose-only-the-head-and-hands-follow-me).
 - **The Toolkit's PhysBones to cloth card** loses part of its rewiring to the CCK's **Create
   Controller**; see [the card's detail](#chilloutvr-toolkit).
+- **The Toolkit's VRChat accessories card**: the toggles it carries are not yet confirmed in game;
+  see [the card's detail](#chilloutvr-toolkit).
 
 <details>
 <summary>YAPS add-on limits</summary>
@@ -2946,9 +2989,12 @@ Expected, and not caused by converting. See
 
 #### The CCK shows no Upload button, or the uploaded avatar is missing something
 
-The CCK hides its Upload button while any of its error rules fails. The report's **Upload** entries
-and the Toolkit's **Check before upload** card run the same rules first, against CCK 4. Each refused
-rule starts with *The CCK will not upload this:*, so search the report for that. A clean result reads
+The CCK hides its Upload button while any of its error rules fails. With CCK 4, the Toolkit's
+**Check before upload** card runs the CCK's own validation, the one its Control Panel runs, and lists
+its errors in the CCK's words; a row says *The CCK's own check is running* until it ends. Its
+warnings are counted, not listed: none of them stops the upload. The report's **Upload** entries,
+and the card with an older CCK, run the rules below instead. Each refused rule starts with
+*The CCK will not upload this:*, so search the report for that. A clean result reads
 *Nothing the CCK's upload check refuses*.
 
 | The report says | Fix |
@@ -2972,14 +3018,10 @@ the error shader; for a missing script it removes the script. Particle and trail
 textures are the other way round from a mesh's: the CCK asks them not to stream, as a warning, so
 the check never asks you to tick it on them.
 
-The check reads what the CCK reads: every component on the avatar, except those on objects tagged
-EditorOnly, and every material, sound and model its animations swap in. It differs in two places, so
-the panel has the last word:
-
-- A material that a mesh and a particle effect share counts as the mesh's here. The CCK goes by
-  whichever it reaches first, so it may only warn where this check asks for streaming.
-- The CCK also looks inside prefabs and data assets that the avatar's components point at. This
-  check does not.
+These rules walk what the CCK walks, in its order: every component on the avatar except those on
+objects tagged EditorOnly, everything they point at, the prefabs and data assets among that, and every
+material, sound and model the animations swap in. A material a mesh and a particle effect share goes
+by whichever reaches it first, as in the CCK.
 
 Two more entries cover things the panel never mentions. The upload saves the avatar as a prefab, and
 a prefab keeps only saved assets and parts of the avatar:

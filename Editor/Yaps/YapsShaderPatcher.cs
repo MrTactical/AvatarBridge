@@ -578,10 +578,25 @@ namespace AvatarBridge
         static Dictionary<string, (string[] Texts, int Passes, string Refusal, int Shadows, bool Frameless)> Prewritten;
 
         // Persistent memo of source to copy, skipping the text edits (10 to 20 s an avatar with many
-        // Poiyomi materials). Keyed on edit inputs and tool build; changed or missing copies miss.
+        // Poiyomi materials). Keyed on edit inputs and the edits' own code; changed or missing copies miss.
         // ponytail: the file only grows, one line a new copy; clear Library to reset it.
         static Dictionary<string, (string[] Paths, long[] Sizes, long[] Times, int Passes, int Shadows, bool Frameless)> Memo;
-        static readonly string Build = "\0" + typeof(YapsShaderPatcher).Assembly.ManifestModule.ModuleVersionId;
+        // The edits live in these two files. Keyed on the assembly's build, every update and every
+        // recompile missed it all: a big avatar's first squash after one spent 20 s editing.
+        // ponytail: an edit moved into a third file must join this list.
+        static string build;
+        static string Build => build ?? (build = "\0" + EditsCode());
+
+        static string EditsCode()
+        {
+            var texts = new[] { "YapsShaderPatcher", "ShaderSpiPatcher" }
+                .Select(n => AssetDatabase.FindAssets(n + " t:MonoScript").Select(AssetDatabase.GUIDToAssetPath)
+                    .FirstOrDefault(p => Path.GetFileNameWithoutExtension(p) == n))
+                .Select(p => p != null && File.Exists(p) ? File.ReadAllText(p) : null).ToList();
+            return texts.Any(t => t == null)
+                ? typeof(YapsShaderPatcher).Assembly.ManifestModule.ModuleVersionId.ToString()
+                : Hash(string.Concat(texts), 16);
+        }
         static string MemoFile => Path.Combine(Path.GetDirectoryName(Application.dataPath), "Library", "AvatarBridge", "yaps-patch-memo.tsv");
 
         static Shader Recall(string key, out int passes, out int shadows, out bool frameless)

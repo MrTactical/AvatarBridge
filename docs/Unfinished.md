@@ -261,8 +261,8 @@ In game, each still to be seen:
    plugs need converting again. The editor never filters an imported shader, so in game it can only
    be worse than measured. Left: the bend tester for Joe's eye on the new walk, then in game.
 
-### 43. ChilloutVR's Unity 6 + GS2 nightly (build 26689032, Unity 6000.3.26f1). Joe, 2026-11-16: "RED ALERT". Stable planned 2026-11-23. OPEN, Joe to test on the nightly
-**Check:** on the nightly with a second player: no magenta, plug, tissue and squash work in a world and a mirror, toggles keep, a late joiner gets the state.
+### 43. ChilloutVR's Unity 6 + GS2 nightly (build 26689032, Unity 6000.3.26f1). Joe, 2026-11-16: "RED ALERT". Stable as 2026.3.0 on 2026-11-23. OPEN, Joe to test on stable
+**Check:** on stable with a second player: no magenta, plug, tissue and squash work in a world and a mirror, toggles keep, a late joiner gets the state.
 
 Uploads stay on Unity 2022.3 until a Unity 6 CCK ships; the risk is 2022-built avatars in the Unity 6
 client. Decompiled and diffed against the scripting beta (2026-10-29) and GS2 nightly 26554805: nothing
@@ -286,8 +286,21 @@ we ship breaks in the client code. Most changes came with GS2, not Unity 6.
   client measures height from the rest pose now); hair swing and a cloth toggled off and on (the
   client's MagicaCloth2 lacks `disableMode`); a material-swap toggle on a jellied part; Player.log has
   no `[ClipMaterialCrawler] ... disabled` line; the first-load hitch, re-measured.
-- Item 33 (the bundled scaler's default) done for 5.0.1. The first-load re-measure of item 42 still
-  waits on GS2 stable.
+- Item 33 (the bundled scaler's default) done for 5.0.1. The first-load re-measure of item 42 can run
+  now that GS2 is stable.
+- **2026.3.0 release notes** (<https://chilloutvr.net/blog/2026_3_0_release>), read 2026-11-24. Uploads
+  still use CCK 4 on Unity 2022.3.58f1; no Unity 6 CCK yet. New against these notes, none of it
+  measured:
+  - Gravity direction for secondary dynamics is networked and the client's Dynamic Bone gravity
+    setting is gone. We write gravity to `m_Force`, not `m_Gravity`: in a world that turns gravity,
+    a converted chain may keep falling world-down. Check hair in a sideways-gravity world.
+  - Network IK culling drops face tracking, then fingers, then rate-limits the pose for players the
+    client deems unimportant. Check a remote hand on the tissue and on cloth from a distance and
+    in a crowd.
+  - AFK and Swimming now arrive as movement flags, not guessed, so remote copies should read the
+    core `AFK` and `Swimming` parameters right. Nothing to change.
+  - Quick Menu developer tools gain a Force Multi-Pass toggle (VR): a way to test the YAPS shaders
+    in the fake multi-pass that non-SPI worlds use.
 
 ### 20. The atlas paints dots on viewers' screens. Joe, 2026-10-24. SHIPPED in 5.0.0, Joe to check in game
 **Check:** in a void on a current build there are no dots in the corner, and the spot is clean with no socket avatar in view.
@@ -604,6 +617,81 @@ matter only where a pair stays on the squash alone):
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 60. `#Jelly/<part>/Squeeze` read 0 on every avatar part. Found reading the code, 2026-11-25. SHIPPED in 5.0.2, Joe to check in game
+**Check:** in the Avatar Tester's Play mode, press a part with the test hand and watch the Squeeze bar; then in game.
+
+**Fixed 2026-11-25.** The step's `load` now takes each press, grip and own hand at a give of 1,
+while what moves the whole keeps `min(_Give, 0.95)`, so a carried part still never moves as a whole.
+Existing tissue keeps the old step until rebuilt. Measured with the same probe on a fresh build,
+bars set before the run: at rest 0 on both parts (bar 0.01); the test hand in the breasts 0.854
+(bar 0.3), the butt 0 (bar 0.05); let go, 0 within 7 frames (bar 0.05). At the old give 0.525 the
+same hand reads 0.855, so the reading no longer depends on the give.
+
+The probe's old-give phase first read 0.91 with no hand: its step material copies were not in the
+data providers' lists, so the anchors froze and the wearer's own hands read as in reach. The probe
+now moves the providers onto the copies.
+
+**Corrected 2026-11-28, before it shipped.** The fix above also changed the physics: the step's
+`load` feeds texel 86's strain, which the swing's taut (spring, damping, lift) and the slap depth
+read, so under a press a cloth-carried part went from strain 0 to 0.855, swung stiffer and rang
+about half as deep. Shipped instead (5f48776d): the load is the 5.0.1 give-scaled sum line for line,
+and a second sum, the press at a give of 1, goes into 86's z, which only the Squeeze tell reads.
+JellyTellProbe on a fresh build of Kar: as built strain 0, press 0.855, Squeeze 0.8545; at the old
+give 0.525 strain 0.757, press 0.855, Squeeze 0.8555; 0 after letting go. The gap in 86 at rest
+(frames 69-126) shows only on the first run after a shader change, never on a warm one: compile
+hitches past the 0.1 s stale limit reset the mass.
+
+### 64. CCK 4.0.3-Preview.1. Joe, 2026-11-29. Three fixes FIXED on dev and verified the same day
+**Verified 2026-11-29.** `FaceTrackingEntriesTest` passes on 4.0.3 and 4.0.1. On 4.0.3 it fails
+without the fixes (the face mesh goes undetected) and with only `ConvertToNewFormat` taken out (15
+of 17 slots listed, the sideless smile missing). `CckContractProbe` OK on both (its
+`SettingsType` entry named the wrong namespace and is fixed). compile-check: all seven shapes on
+both. check-defines: all eight on 4.0.1; on 4.0.3 the four without DynamicBone (the test project
+has none). Still open: the 144 expressions and the `machineName` route below.
+
+Diffed against 4.0.1 (`Scripts/` only):
+- **Face tracking entries.** A new `CVRFaceTracking` starts in the entries format (`Reset` sets
+  `version = 1`); the game reads `ExpressionEntries` (live on 2026.3.0 stable) and `OnValidate`
+  rewrites `FaceBlendShapes` from them. Shapes the converter put in the slots after the CCK's matcher
+  (`MakeMissingShapes`, `FillUnsidedShapes`) were dropped. Fixed: `ConvertToNewFormat()` by
+  reflection after the fills.
+- **Detection lists.** The private `LegacyShapeNames`/`UnifiedShapeNames` moved to
+  `CVRFaceTrackingExpressions.GetOldSlotNames`, so `ReadShapeList` fell back to 18 names (of 37 and
+  88) and face meshes could go undetected. It now reads the moved lists.
+- The entries format knows 144 Unified expressions (eye look and closed, blended ones) against 88
+  old slots. `ConvertToNewFormat` and the built shapes cover the old slots only.
+- **Animator update mode** other than Normal is an upload error (`AnimatorUpdateModeRootStep`).
+  `CvrSetup` now sets Normal. No avatar in the project uses another mode.
+- **Parameter stream** gains local/global scale XYZ (513-515, 533-535) and gesture left/right
+  (1150-1151), nightly.5 and later. Explicit values, nothing shifts.
+- **New:** an entry can drive a local `#` Float (`machineName`) instead of a blendshape; it errors
+  unless the name starts with `#` and is a Float on the avatar animator. A route for animator face
+  tracking rigs on native tracking (item 50). Synced `v2/` parameters beside the component warn
+  (`FACE_TRACKING_APP_PARAMETERS`): Keep mode outputs will show it. Mixed expression modes across
+  components and a blendshape missing from the face mesh are errors.
+
+### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
+
+**Toolkit card (2026-11-28 night).** With CCK 4 the **Check before upload** card runs the CCK's own
+`Validator.Validate` by reflection (`UploadPreflight.RunWithCck`), polled across editor updates
+behind a "The CCK's own check is running" row, and lists its errors in the CCK's words; warnings are
+counted in one row. Timed 2026-11-28: 32-471 ms on Ampwave, 115-180 ms on Abbess, 40-46 ms on Adrina
+(384k triangles), so the waiting row shows for a moment at most.
+
+**Report and older CCKs (2026-11-28 afternoon).** The report is written mid-convert and cannot
+wait on the CCK, so its shared rules now walk what `ValidationPipeline` walks, in its order
+(`UploadPreflight.Crawl`): each object once, from the component that reached it first; a
+ScriptableObject's references; every component of a prefab anything points at; clips and their keys
+as before; the MagicaCloth types it skips. The streaming rules replay the CCK's texture step in that
+order, so a material a particle system reaches first is the particle's. `PreflightCckProbe` gained
+both cases (a material on particles and then a cube, a prefab reached only through a constraint's
+source) and passes on Ampwave, Abbess and Adrina; the old check fails exactly those two (`WRONG the preflight reaches the shared
+Left_Tex from the particles`, `WRONG the preflight asks the prefab's Right_Tex to stream`). The same runs
+found a third: the CCK stops reading a type once one of its objects has no reference field, so a
+constraint with no sources hides every later constraint's (Adrina and Abbess never reach the probe's
+prefab). The walk mirrors it, per walk where the CCK's list lasts the editor session. The shared rules
+take 0.4-1.9 s on these avatars.
+
 ### 16. Tester reports on the rc builds, 2026-10-22. SHIPPED in 5.0.0; one report waits on the tester
 
 Four of the six are fixed and closed; the record is in `archive/Closed-2026-11.md`.
@@ -625,9 +713,9 @@ Four of the six are fixed and closed; the record is in `archive/Closed-2026-11.m
   partner pass's hand loop as `[loop]` was identical but saved a quarter of a second at best and was
   not applied. Not done: a tester's own upload timed before and after.
 
-### 57. Five avatars' reports from a tester (fluffybat), 2026-11-18. PART FIXED on dev, the rest waits on the tester
+### 57. Five avatars' reports from a tester (fluffybat), 2026-11-18. PART FIXED, shipped in 5.0.1; the rest waits on the tester
 
-Fixed on dev 2026-11-18, not yet in a release:
+Fixed 2026-11-18, shipped in 5.0.1:
 - The weight card called graphics-card texture size the download and warned against the 100 MB
   limit (107-147 MB reported, about 50 MB real). The download line now defers to the CCK.
 - The survey listed the scaler's own constants (`#AvatarScaler/One`, `StepSize`) as features
@@ -645,9 +733,20 @@ Open:
 - **Editor memory grew several GB across conversions.** The new Diagnostics lines answer whether a
   step leaks; read them from the tester's next runs before guessing.
 - **The soft body step is slow on a 287k-triangle avatar:** 65.6 s warm, 129 s cold, against
-  19-23 s on the others (11-16 and 11-17 runs). Cold is shader compiles (13 files imported, Slots
-  37 s). Warm, Prewrite alone is 19 s for 48 copies against 1.3 s for 18, so it grows far faster
-  than the copy count: find the repeated work. The tester also asked for a progress bar on Add.
+  19-23 s on the others (11-16 and 11-17 runs). **Prewrite FIXED 2026-11-28.** It was never the copy
+  count: the tester's slow "warm" runs (19 and 25 s) imported nothing and edited text for 13 and 24
+  patches, while their quick ones (1.4 s, same 48 copies) took all 48 from the patch memo. The memo
+  was keyed on the assembly's build id, which changes on every update and every recompile, so the
+  first squash after one redid every edit. It is now keyed on the text of the two files that hold
+  the edits. Measured on Adrina, 20 copies: first build with the new key Prewrite 5.8 s (15 edited,
+  25 remembered); after a forced recompile 1.4 s, all 40 remembered. **Measure and Shares cut the
+  same day:** 9.7 s of their 15.5 s on Adrina was 51 textures written one at a time (190 ms each);
+  written in two batches they took 0.6 s, and Add went from 20.2 s to 11.0-14.3 s with a digest
+  identical line for line. Left: the jelly's parts 3.5 s (`PartsOf`, compute), and the jelly's On,
+  18-24 s for four parts (Core 1.6 s, Collide 1.2 s, a SaveAssets 0.8 s each); its asset helper
+  loads what it just created, so batching it is not the same one-line change.
+  **Progress bar DONE 2026-11-28:** the squash card's Build shows one through each step. Not seen on
+  screen yet (batch runs draw no bar).
 
 ### Joe's own
 
@@ -656,62 +755,10 @@ recorded as sent.
 
 ## 5.0.1
 
-What is planned for the next release: the window's Remove squash, the code rot review, what the 5.0.0 review
-left, the scaler's default once GS2 is on stable, then the small fixes and the speed leftovers.
+Published 2026-11-23. Items 53, 58 and 59 shipped in it and moved to `archive/Closed-2026-11.md`. Item
+33 shipped too and stays here until S28.3 is checked in game.
 
-### 53. "Remove squash" in the YAPS window left the YAPS Squash component. Joe, 2026-11-18. FIXED 2026-11-18, shipped in the 5.0.0 refresh (a9ff085a), Joe checked the window
-The window's button strips the build and points every layer and toggle back at its own material, but leaves the
-component (parts and painted regions) on the avatar, and its message does not say so. Harmless in game (setup data,
-stripped at upload), but it reads as a failed remove. Decided (Joe): the window's button also deletes the component,
-with Undo, and says Ctrl+Z brings it back. The component's own "Remove the squash" keeps unbuilding only, settings kept
-for the next build.
-
-### 58. Two tester crashes, fixed on dev. Joe, 2026-11-21: ship with the next release, no hotfix. FIXED 242a5d8d and da5e6737; the tester's 2026-11-22 run converted without a crash
-
-- A PhysBone listing a collider that was deleted from the scene stopped the conversion
-  (MissingReferenceException). Dead entries are now skipped. Release note: "Conversion could stop on a
-  PhysBone whose collider had been deleted."
-- A parameter declared Bool in one controller and Float in another kept the Bool, so a VRCFury blend tree
-  reading it failed ("is not float type"). Float now wins over Bool and Int. Release note: "Avatars with
-  VRCFury systems could fail to build when two controllers disagreed on a parameter's type."
-
-### 59. The same tester's three nitpicks, 2026-11-22. All three FIXED on dev (tests ActionAfkTypesTest, DefaultOnToggleTest, IgnoredHelperBoneTest)
-
-- **AFK stuck on.** An Action layer with one AFK set per AFK type, each in its own sub-machine under the
-  same state names, was moved into the locomotion layer keyed by state name, so every type fell onto the
-  first type's copies; leaving AFK from any other type looped back into it, and those types played the
-  first type's clips. `TransplantActionFeature` now keys by state. Release note: "AFK poses beyond the
-  first type could stay on after AFK ended."
-- **Default-on Modular Avatar toggles did nothing.** Balancing a menu tree filled its empty side from the
-  scene, where MA leaves a default-on toggle's object in its switched look, so both sides wrote the same
-  value. A switch a lower layer already writes (MA's base layer) is now left alone. Release note:
-  "Clothing toggles set to start on could stop switching." Open: her Hoodie group goes through
-  `ToggleNativizer` instead and was default off in the output she sent, so it is unproven either way.
-- **Holes in the chest while moving (FIXED; the first read, "likely not ours", is withdrawn).** Her
-  in-game videos showed slits across the breast tops that opened in motion. The skin there is weighted
-  to MA's NaNimation helper (`NaNimatedBuffer` > `NaNimatedBone`), parented at zero offset under the
-  breast bone and added by MA to that PhysBone's Ignore Transforms. Three gaps let MagicaCloth simulate
-  it: the stand-in cloth for the helper rig honoured no ignores; a chain whose only child was ignored
-  fell back to simulating everything; and the keep-out paint is matched by nearest position, so a
-  helper sitting exactly on its parent took the parent's mark. Now `ctx.PhysBoneIgnores` feeds the
-  stand-ins, the fallback keeps ignores out, and `MagicaClothKeepOut.Separate` steps such a bone 2 mm
-  off with the mesh bind poses corrected (skin unchanged). Measured on her output in Play mode
-  (`Dev/Probes/SlideTearProbe.cs`, slid 0.35 m each way at up to 2.7 m/s): helper drift 3.9 mm to 0,
-  slits gone. Release note: "Skin that Modular Avatar can hide could tear open under physics while
-  moving." The tester confirmed it fixed in game on build skintear2, 2026-11-22. The corpus run after it (501skin) caught one regression, fixed the
-  same day: a stand-in with an ignored branch rooted at its other branches, dropping the very bone the
-  slide rig moved (`open me`, the Booba stand-ins). Stand-ins now always root at their own bone and keep
-  ignores out by mark.
-- **Nails, stockings and dress white after leaving Play mode (FIXED).** An NDMF light-controller
-  plugin bakes lilToon textures into `Assets/<Name>__Generated/.../BakedTextures` and replaces them on
-  every build. The rehomed materials still pointed at them; only `Packages/nadena.dev.ndmf/__Generated`
-  and VRCFury's temp folder counted as temporary. `IsDoomedGeneratedPath` now treats any folder named
-  `*__Generated` as temporary (test GeneratedFolderTest). Release note: "Textures baked by some build
-  tools could turn white after pressing Play." The tester confirmed it fixed on build skintear2,
-  2026-11-22. Not covered: a permanent material pointing at a
-  temporary texture (the rehomer only copies a texture with its material); none seen yet.
-
-### 33. The avatar scaler once ChilloutVR scales every avatar itself. Joe, 2026-11-10. DONE on dev 2026-11-23 for 5.0.1 (GS2 reaches stable that day); S28.3 still owed in game
+### 33. The avatar scaler once ChilloutVR scales every avatar itself. Joe, 2026-11-10. SHIPPED in 5.0.1, 2026-11-23 (GS2 reached stable that day); S28.3 still owed in game
 
 ChilloutVR's Game Server 2 nightly (2026.3.0-nightly, build 26554805) adds universal avatar scaling,
 20 cm to 5 m, for every avatar. Decompiled the same day (`PlayerSetup.ApplyAvatarScale`): the client
@@ -733,6 +780,15 @@ Done 2026-11-23:
 - Left: S28.3 (`Dev/Release/ingame-checklist-5.0.0.md`, local) was not run on the nightly first.
   Joe to check universal scaling on a converted avatar, and a held prop at 20 cm and 5 m.
 
+Found 2026-11-28 on Joe's own avatar, and reported by another user as
+ChilloutVR-Team/ChilloutVR-Issues#2179: a height slider value saved in an AAS profile does not come
+back on load. The animator applies it inside the client's 1 s hold-off after an avatar or profile
+load (`BlockScalingDetection`), where a changed root scale is absorbed without switching to legacy
+mode, so the avatar stays at its upload height until the animated scale next changes. The
+developers call the hold-off intentional. The bundled scaler eases its output toward Height, so
+whether a saved value lands inside or outside that second is NOT measured: check in game with a
+profile saved off-centre. Joe asked ChilloutVR for a universal height saved per avatar: ChilloutVR-Team/ChilloutVR-Issues#2181, open.
+
 ## Major Ideas
 
 The work Joe means to take on now that 5.0.0 is out (published 2026-11-18). None of it is started
@@ -746,9 +802,81 @@ Chosen 2026-11-18 as the next big work. It shares no code with the converter, so
 own private repository with its own plan, decisions and work queue; this entry is only the pointer.
 Converter work it turns up (a check that fails in a lab) comes back here as a normal item.
 
-### A VRChat accessory onto a ChilloutVR avatar: find and attach. Joe's idea 2026-10-24. ACCELERATED 2026-11-06: next after the jelly's final approval. NOT STARTED
+### A VRChat accessory onto a ChilloutVR avatar: find and attach. Joe's idea 2026-10-24. ACCELERATED 2026-11-06. Steps 1-3 BUILT on dev 2026-11-28; toggles not yet seen in game
 
-*Nothing built. File and line cites are from 2026-10-24 and have drifted; the names still exist
+**Steps 2 and 3, built the same night.** Step 2 carries the logic: the output's FX layers that touch
+a carried object (or that VRCFury made, by name), the parameters those layers read, and the AAS menu
+entries for them go into a copy of the avatar's shipped controller (and override controller) in the
+accessories' folder, wired into every slot by `PhysBonesInPlace.Wire`; the avatar's own controller
+is never edited. A layer or parameter name the avatar already has is renamed or reported, and the
+summed sync cost past 3200 bits is a warning. Step 3 is `Editor/Core/AccessoryRecord.cs`: each press
+writes `Accessories record.asset` (the dropped prefabs, their parents and poses, the copies made, the
+controller swap and the menu entries added); **Detach** undoes that press, **Re-attach** drops the
+same prefabs and converts them again. `AccessoryAttachTest` passes 36 checks, including the glasses
+toggle hiding and showing them through the animator, Detach, Re-attach and Ctrl+Z on each.
+
+**Wide probe.** `Dev/Probes/AccessoryWideProbe` harvests prefab accessories (VRCFury, MA, PhysBones)
+from the corpus scenes and drops each on another avatar of three (Ampwave, Angela_PC, BHFBunny). On
+the step 1 build it passed 22 of 30. The classes fixed since: a prefab nested inside an accessory was
+taken alone (now the highest replaceable prefab around it, never one holding the avatar's Hips); the
+avatar's own diagnostics errors read as the accessory's; an accessory whose VRCFury or MA bake failed
+came back stripped (now nothing changes); VRCFury Armature Link moves a whole accessory to
+`<bone>/[VF123] name/Original Object`, which read as removed and stayed unconverted (now followed
+there, with the avatar's references into it); an accessory with nothing to render was left behind,
+then for one night deleted with nothing carried (now it goes only when the press carried a layer or
+menu entry, else it stays with a warning); plus probe bugs (a target already wearing it, a nested
+find, collider-only prefabs, and the file check from before step 2 kept a controller copy).
+2026-11-28 03:14, 37 drops: 31 PASS, 2 REFUSED with nothing changed (VRCFury's own errors: GogoLoco
+Beyond onto an avatar that already has it, and a prefab whose menu uses a parameter it lacks), 4 KEPT
+with a warning: a PhysBones-only prefab made for another avatar's bones, and three face tracking
+installers whose layers drive another avatar's face. Ceilings left: one press's toggles vouch for every
+logic-only accessory in it; a logic-only prefab's PhysBones aimed at the avatar's own bones never
+come back (cloth for them is not tied to it); an accessory parameter typed Float where the avatar has
+Bool (`IsLocal`, three plugs) keeps the avatar's type and only warns, and those conditions are DEAD:
+`Dev/Probes/BoolFloatConditionProbe` (2026-11-28 03:45) shows Greater/Less never fire on a Bool,
+set true or false, while If/IfNot do, and Unity logs "uses parameter 'IsLocal' which is not
+compatible with condition type"; a 1D blend tree reads the Bool as 0 set either way. FIXED
+2026-11-28: Float wins in the copy, the converter's own merge rule (`AnimatorMerger`, "the client
+writes core values into any type"), then `AnimatorMerger.ReconcileConditionModes` on the copy. The
+wide probe now also counts conditions of the wrong type for their parameter: none. Whether
+ChilloutVR drives a Float `IsLocal` on these plugs is the in-game check owed.
+
+**Review, 2026-11-28 03:20** (two readers, the carry and the record/card). Fixed the same night: after
+a press the avatar's controllers sit in the Accessories subfolder, so the Toolkit's folder lookup
+missed and fell to a new "X 2" folder (it now also tries the folder above); a record was never
+retired, so Detach could not step back past the newest press (now a `detached` flag, Undo-recorded);
+Detach removed menu entries by name even when the press's controller copy was no longer wired (an
+avatar reconverted with the same toggles lost its own); Re-attach after Ctrl+Z of a press dropped
+the prefabs again beside the restored ones, and Re-attach without live copies left the old copy
+wired, so VRCFury layers came twice; Armature Link names the wrapper "[VF123] name from <root>"
+when the root is a mesh bone, and animated parents put "Toggle From" holders above
+"Original Object"; an override mismatch left unwired controller copies in the folder; the CCK's
+check had no timeout and a reflection failure left its row waiting forever (now two minutes, then
+the shared rules). Ceilings kept: a renderer-less accessory that moved where `MovedTo` cannot see
+(a forced merge name) is still destroyed when another layer carried; a non-VRCFury layer named like
+one of the avatar's is skipped as the converter's own, and a menu entry whose machine name the
+avatar has is skipped while its layer still comes; same-named accessories shift each other's
+sibling key when one moves; the record's path fallback (unsaved scenes) takes the first same-named
+object and splits names on '/'; a PhysBones card press after an accessories press leaves Detach
+unable to unwire (the avatar then holds a copy of the copy).
+
+**Step 1, built 2026-11-28 (Joe: "Go, MVP first").** The Toolkit's **VRChat accessories** card
+(`Editor/Core/AccessoryAttach.cs`, hooked in like the PhysBones card). `Dev/Tests/AccessoryAttachTest`
+drops two accessories on the converted Ampwave and passes 22 checks: no VRChat, VRCFury or MA
+component left, three new cloths, 68 carried objects at their dropped world poses, the avatar's own
+objects unchanged, an avatar-side constraint aimed into the glasses following the copy, no new scene
+roots, no reference to a destroyed object or a file VRCFury or NDMF deletes, the copy's prefab,
+controllers and reports deleted, and Ctrl+Z restoring the drop. A review (three readers and a
+skeptic, 14 findings, 10 upheld) found and the rewrite fixed: a converter crash left its working copy
+in the scene; references from the avatar into a replaced object were not rewired; matching by
+slash-joined path broke on names with a slash and same-named siblings (now keyed by name and place
+among same-named siblings); an accessory the bake moved or removed was deleted anyway; an object
+saved in the avatar's prefab could not be deleted; PhysBones the "Delete PhysBones after converting"
+option kept read as accessories (now a PhysBone counts only when no converted chain moves its bones
+and it came in a prefab of its own, else the report points at the PhysBones card); Modular Avatar
+warnings were dropped. Not yet seen: Modular Avatar accessories, and anything in game.
+
+*File and line cites below are from 2026-10-24 and have drifted; the names still exist
 (`BridgeConverter.ContentPasses`, `Editor/Toolkit/AnimatorMergeTool.cs`, checked 2026-11-18).
 Related: item 44 (update a converted avatar in place, keeping hand edits).*
 
@@ -817,11 +945,55 @@ audit findings were one-path-only), and Armature Link resolves against the targe
 Unknowns: what the pipeline does with the target's own ChilloutVR components on the copy, and
 telling new from touched on the way back.
 
+**Spike, 2026-11-28: the stand-in route works.** `Dev/Probes/AccessoryStandInProbe.cs` unpacks the
+converted Ampwave prefab into a new scene, adds a VRChat descriptor and the accessories, converts into
+`Assets/__AccessoryProbe` and diffs the result against the prefab. Three runs, 12-13 s per conversion:
+- A script-added descriptor has null layer arrays until the SDK's inspector draws it, and VRCFury's
+  `GetAllControllers` and the converter's Animator merge both threw. Filled as the SDK fills them
+  (five base, three special, all default), the bake ran with no errors. A default FX is the SDK's
+  face layer (Eyes, FaceMood, VRCEmote, VRCFaceBlendH/V), no accessory's: the stand-in gets an empty one.
+- Armature Link merged an AmpJacket's Hip, Spine, Chest and shoulders into the avatar's own bones
+  (`[VF557] Chest from Jacket Armature` under its Chest). Its zip PhysBone became a MagicaCloth beside
+  the avatar's six. Its toggle's clips write `Body.blendShape.Shoulder Hide` and two more on the
+  avatar's own mesh, by root-relative paths, which resolve on the target as they are. Ampwave already
+  wears that jacket from its own conversion, so this run proves the mechanics, not a new accessory.
+- Two accessories at once, neither on Ampwave: Glasses - Academic (two VRCFury toggles, a PhysBone,
+  no Armature Link, put on the Head) and Nightmare Wings AV3 (no VRCFury, two PhysBones, nine
+  ParentConstraints, put on the Chest). No errors. Out: 82 objects under the Head, under the Chest
+  and in MagicaCloth Phys (three new cloths); layers `[FX] [VF5] Defaults`, `Toggle Glasses Toggle`,
+  `Toggle Glasses Arms`; parameters GlassesToggle and GlassesArms; two menu toggles.
+- The copy's own 230 objects came out with the same components, and none went. Not new: the
+  converter re-run adds `NaNimation HeadChop Holder` and `FPRExclusion_RootBoneSubstitute` at the root
+  and reports the inherited cloth. The output controller holds only this conversion (7 to 9 layers,
+  against the target's 44), so the logic goes back by merging into the target's controller.
+- Outside its own folder the run writes only `Packages/com.vrcfury.temp/Builds/<stand-in>` and
+  `Packages/nadena.dev.ndmf/__Generated/<stand-in>(Clone)`, both cleared after.
+
+Prior art, checked 2026-11-28: CVRFury reads VRCFury for ChilloutVR, alpha, last push 2026-06-07; it
+lists Armature Link and Full Controller, but Toggle as not yet, BlendShapeLink under review, SetIcon
+never. NDMF Merge (MIT) and Modular Avatar CVR (no licence) are their own component sets, with no
+VRCFury reading. None takes a VRCFury accessory with toggles onto a ChilloutVR avatar.
+
+**Open, from the spike.**
+- Same-named layers: VRCFury's `[FX] Internal Parameter Math (VRCFury)` is in both; the merge's
+  rename keeps both. Check that they agree.
+- Two Defaults layers can write the same body blend shape; the later one wins.
+- Every run warns of two empty "off" states with no restore animation. Find whose they are before
+  toggles ship: ChilloutVR restores nothing on Write Defaults.
+- An accessory with no Armature Link needs a bone: picked by the user, the nearest bone offered.
+- It needs a project with the VRChat SDK and the CCK, as converting does. With the avatar's VRChat
+  original in the project, say that reconverting is the better route.
+
 **Cut.**
-1. MVP: convert and attach, no logic. The report names every toggle not carried.
-2. Then the logic: layers, parameters, AAS entries, the 3200-bit check, name clashes with the
-   avatar's own parameters.
-3. A record on the attached accessory, so it re-attaches in one press after the avatar changes.
+1. MVP: a Toolkit card. Pick the avatar, add any number of accessories, each with a bone where it has
+   no Armature Link. Attach builds the stand-in, converts into a scratch folder, carries back the
+   accessories' objects and cloth into the avatar and its output folder, in one Undo. The report names
+   every toggle not carried.
+2. Then the logic: layers and parameters merged into the avatar's controller (the Toolkit's
+   `AnimatorMergeTool`), menu entries into its AAS, name clashes and the 3200-bit budget checked
+   before anything is written.
+3. A record on each attached accessory, so it re-attaches in one press after the avatar changes, and
+   detaches exactly what it added.
 
 **Gates only ChilloutVR can settle:** the physics and toggles of the attached accessory, as for any
 conversion.
@@ -1788,6 +1960,23 @@ are the nearest measured thing; see items 25 and 29 in the archive.
 ## Minor Ideas
 
 Small features and leftovers, after 5.0.0.
+
+### 61. A floor for avatar tissue: a part resting on the ground flattens and bulges. Plane presser BUILT on dev 2026-11-25, in game owed; own mesh NOT STARTED
+Asked for 2026-11-25: a hanging part at a big size (a sack sized by a menu slider) rests on the floor
+standing, crouched or seated. Built by Joe's cheap route ("can't we just say react to magica/dynamic
+bone colliders"): a MagicaPlaneCollider or DynamicBonePlaneCollider in the part's cloth is taken as a
+presser (`PlaneOf`, `YapsJelly.cs`), radius -1, and stays in the cloth's lists so the bones still stop
+at it. The step shader makes it a 50 m sphere under the region's anchor (`Own`), counts it as a touch
+so the held tissue lets go (`Floored`), and grips what it presses: a pressed particle keeps where it lay
+across the plane. The plane is wherever the avatar parents it, never the world's floor.
+- Measured (`Dev/Probes/JellyFloorProbe.cs`, Kar's breasts, plane pressed a third in from the front):
+  1.2 mm past the plane at most (bar 3), control with no collider 136.5 mm, back within 0.1 mm (bar 5),
+  longest edge 1.68 spacings (bar raised to 2.0 by Joe 2026-11-25). Frictionless it was 2.90 and
+  still spreading through the hold; with the grip it builds only while the plane moves in.
+- Owed: in game. DynamicBone's plane is untested (only MagicaCloth ran); its Inside bound is read as
+  the flipped normal. A plane counts toward the eight pressers.
+- NOT STARTED: the part on a mesh other than the body. Every part is measured on one body renderer
+  picked on the first two (`YapsSquash.cs` 1028-1043), so a part on its own mesh is refused.
 
 ### Live tissue ideas from a VRChat skin-touch module (item 30's unbuilt points). Approved as ideas 2026-11-06, NOT STARTED
 Read for ideas only (DocMe Skin Touch 1.1.0: its licence bars its code, or a rewrite of it, in ours).
