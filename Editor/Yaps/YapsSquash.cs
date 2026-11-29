@@ -1441,6 +1441,18 @@ namespace AvatarBridge
                 if (mesh == null || (built != null && smr.transform.IsChildOf(built)) || InJelly(smr.transform, root)) continue;
                 var rb = smr.bones;
                 var weights = mesh.boneWeights;
+                // A mesh can weight bones past the renderer's list, which Unity draws without
+                // them; dropped here once, for every reader of these weights.
+                for (int v = 0; v < weights.Length; v++)
+                {
+                    var w = weights[v];
+                    if (w.boneIndex0 >= rb.Length) { w.boneIndex0 = 0; w.weight0 = 0f; }
+                    if (w.boneIndex1 >= rb.Length) { w.boneIndex1 = 0; w.weight1 = 0f; }
+                    if (w.boneIndex2 >= rb.Length) { w.boneIndex2 = 0; w.weight2 = 0f; }
+                    if (w.boneIndex3 >= rb.Length) { w.boneIndex3 = 0; w.weight3 = 0f; }
+                    weights[v] = w;
+                }
+                if (rb.Length == 0) continue;
                 var verts = Shaped(smr);
                 var bind = mesh.bindposes;
                 var skin = rb.Select((t, i) => t != null && i < bind.Length ? t.localToWorldMatrix * bind[i] : Matrix4x4.zero).ToArray();
@@ -2324,6 +2336,7 @@ namespace AvatarBridge
                 YapsLock.Animate(root, ctx.MergedController?.animationClips);
                 Lap("Animate");
                 string said = Add(root, folder, out bool built, ctx.Report);
+                Debug.Log("[YAPS] Squash: " + said);
                 Lap("Add");
                 if (!built)
                 {

@@ -1553,10 +1553,11 @@ namespace AvatarBridge
             {
                 if (share[v] < 0.5f) continue;
                 var w = weights[v];
-                sum[w.boneIndex0] += w.weight0;
-                sum[w.boneIndex1] += w.weight1;
-                sum[w.boneIndex2] += w.weight2;
-                sum[w.boneIndex3] += w.weight3;
+                // A mesh can weight bones past the renderer's list; Unity draws it without them.
+                if (w.boneIndex0 < sum.Length) sum[w.boneIndex0] += w.weight0;
+                if (w.boneIndex1 < sum.Length) sum[w.boneIndex1] += w.weight1;
+                if (w.boneIndex2 < sum.Length) sum[w.boneIndex2] += w.weight2;
+                if (w.boneIndex3 < sum.Length) sum[w.boneIndex3] += w.weight3;
             }
             // The most weighted one hanging from another of them, as the squash's follow: the cloth
             // holds a chain's root still, and the regions on it never swung. Else the most weighted.
