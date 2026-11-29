@@ -14,6 +14,8 @@
 #   Dev/Corpus/run-corpus.sh --dynbone       the DynamicBone fallback solver, into its own folder
 #   Dev/Corpus/run-corpus.sh --per-process N at most N conversions per Unity (default 30, 0 = one Unity)
 #
+# AVATARBRIDGE_PRIORITY=Idle and AVATARBRIDGE_CORES_TO_LEAVE=12 for a run nobody should feel.
+#
 # AVATARBRIDGE_YAPS=1 compares against Regression/Yaps; unset measures
 # convertYapsSystems false against Regression/. Both baselines must hold.
 set -u
@@ -26,12 +28,15 @@ env_project="${AVATARBRIDGE_PROJECT:-}"
 env_unity="${AVATARBRIDGE_UNITY:-}"
 env_cores="${AVATARBRIDGE_CORES_TO_LEAVE:-}"
 env_per="${AVATARBRIDGE_PER_PROCESS:-}"
+env_priority="${AVATARBRIDGE_PRIORITY:-}"
 # shellcheck source=/dev/null
 [ -f "$REPO/Dev/local.cfg" ] && . "$REPO/Dev/local.cfg"
 PROJECT="${env_project:-${AVATARBRIDGE_PROJECT:-}}"
 UNITY="${env_unity:-${AVATARBRIDGE_UNITY:-/c/Program Files/Unity/Hub/Editor/2022.3.22f1/Editor/Unity.exe}}"
 CORES_TO_LEAVE="${env_cores:-${AVATARBRIDGE_CORES_TO_LEAVE:-4}}"
 per_process="${env_per:-${AVATARBRIDGE_PER_PROCESS:-30}}"
+# Idle for a run that should never be felt; BelowNormal by default.
+priority="${env_priority:-${AVATARBRIDGE_PRIORITY:-BelowNormal}}"
 
 [ -n "$PROJECT" ] || {
     echo "set AVATARBRIDGE_PROJECT to the corpus project, in Dev/local.cfg or the environment" >&2
@@ -167,8 +172,8 @@ launch() {
       for (\$try = 0; \$try -lt 30; \$try++) {
         try {
           \$p = Get-Process -Id $winpid -ErrorAction Stop
-          \$p.PriorityClass = 'BelowNormal'; \$p.ProcessorAffinity = [IntPtr]\$mask
-          Write-Output \"throttled: BelowNormal, \$use of \$cores cores\"; exit
+          \$p.PriorityClass = '$priority'; \$p.ProcessorAffinity = [IntPtr]\$mask
+          Write-Output \"throttled: $priority, \$use of \$cores cores\"; exit
         } catch { \$why = \$_.Exception.Message }
         Start-Sleep -Seconds 2
       }
