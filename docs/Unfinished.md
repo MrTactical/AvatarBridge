@@ -501,6 +501,12 @@ profile saved off-centre. Joe asked ChilloutVR for a universal height saved per 
 The work Joe means to take on now that 5.0.0 is out (published 2026-11-18). None of it is started
 unless its heading says so.
 
+### AvatarBridge Touch: one contact field, one deformation pass, reactions. Joe, 2026-11-30. PLAN, awaiting Joe's approval
+The whole plan, spikes and decisions are in `Touch.md`. Squash comes back as one response of the field, not a system (item 68).
+Touch lives in the Toolkit, public package; YAPS stays the 18+ add-on on top (decided 2026-11-30). Joe wants deformation
+down to the fingers: fingertips come from Touch avatars through the atlas, a palm ball from everyone else (spike S10).
+Step 0 is a Toolkit audit (keep, merge or cut each card), because Joe says parts of it are dead weight.
+
 ### AvatarBridge Chambers: a home world with a test wing. Joe's idea 2026-10-20. STARTED 2026-11-18 in its own private repository
 
 A ChilloutVR world: a chill surface to hang out in, with labs underneath that test what an avatar

@@ -1,0 +1,216 @@
+# Touch: attack plan
+
+PLAN ONLY, 2026-11-30. Nothing here is built. Joe approves the plan and the decisions in section 8 before any spike starts.
+
+Built from three sources: a fact sheet of every channel a ChilloutVR avatar has (each fact tagged proven in game, measured in the editor, or believed), the squash and live tissue lessons in `archive/Parked-squash-2026-11-29.md`, and today's YAPS code. An adversarial review of the first draft found 14 problems, and this version folds them in.
+
+## 1. What it is
+
+**One system**, not a set of features:
+
+- **The contact field:** where every avatar's touchable parts are, and what is touching them.
+- **The deformation pass:** how a mesh answers the field. Plugs bend, sockets open, soft flesh dents. It is kept apart from the user's shading as far as the patcher allows.
+- **Reactions:** the wearer's animator gets standard parameters, so sounds, faces and toggles can answer a touch.
+
+Plugs, sockets, soft flesh, haptics and a partner's hips are all just things that read or write the field. Squash comes back as one of them: what soft flesh does when the field says something presses it.
+
+**Where it lives** (Joe, 2026-11-30: "AvatarBridge Touch"):
+
+- **AvatarBridge Touch, in the Toolkit, in the public package:** the field, the deformation pass, reactions, and the SFW uses (hands pressing flesh, headpats).
+- **YAPS stays the 18+ add-on, with the same name:** plugs, sockets, portals and haptics move onto the shared field instead of carrying their own. The add-on already ships the Toolkit's files, so add-on users get Touch with it.
+- The public build stops pruning all of `Runtime`; it prunes only YAPS's runtime parts.
+
+**Everything sleeps by default.** An avatar takes part only when something touchable or responsive is added. Each response is its own opt-in.
+
+## 2. Step 0: the Toolkit audit
+
+Touch must not land on dead weight. Before any spike, every Toolkit card gets a keep, merge or cut verdict, with the reason, checked against what ChilloutVR, CCK 4 and the converter do today, and against the other cards. Joe approves the list; nothing is removed before that.
+
+Suspects to check first:
+- **Height slider:** ChilloutVR scales every avatar itself since GS2 went stable (2026-11-23).
+- **Check before upload:** with CCK 4 it runs the CCK's own check, the same one the CCK's Control Panel runs.
+- **What this avatar does / What this avatar costs:** they overlap.
+- **Stereo shaders:** the converter already fixes these during conversion.
+- **Audio limits, Mesh bounds, Face: visemes and blink:** each may now be done by the CCK or the converter.
+
+Joe names any others he sees as dead weight.
+
+## 3. The field: what it carries
+
+Two layers, read the same way by any consumer:
+
+| Layer | Who publishes | What it carries | Cost |
+|---|---|---|---|
+| **Body points** | Every player, automatically: CVR's `_CVR_Player*Positions[255]` arrays. Index 0 is the viewer. | 8 points per player: root, head, chest, hips, both hands, both feet. Positions only. | Free to publish, and proven in game for hands. **Reading them per vertex is not free** (see S5). |
+| **Shapes** | Touch avatars only, drawn into today's screen atlas. | Today: sockets (position, facing, kind, tags, owner). Added: plug tips, and optional surface patches (a point, a normal, a radius). | One named grab per camera, plus today's paint-back grab. |
+
+A body point is a bone, not a surface. A hand point is the hand bone, not the palm, and the hips are one point with no direction. Each kind gets a radius and an offset measured in S6. A partner's hips will read as a ball unless patches are built (decision 6).
+
+**Fingers.** Joe, 2026-11-30: people want deformation all the way down to the fingers. The arrays carry no fingers and no hand rotation, so a finger-level press can only come from the toucher's own avatar: a Touch avatar writes its ten fingertips into the atlas as small shapes. That gives three levels:
+- **The toucher wears a Touch avatar:** each fingertip dents on its own, so a grab or a squeeze shows finger marks.
+- **The toucher does not:** their hand dents as one palm-sized ball, from the array point.
+- **On every avatar,** a dent can be no finer than the skin's own vertex spacing. A low-poly chest with vertices 1 to 2 cm apart shows a soft hand print, not five fingers. The setup reports the spacing on each dented part.
+
+A consumer asks with a point and a radius. It gets back up to 4 nearest contacts: position, normal (shapes only), kind, owner, and depth. "How hard" means depth only in v1.
+
+## 4. Architecture: the recommendation
+
+**Transport: body points for hands and bodies, the atlas for shapes, and the grab gated only if S1 says it must be.**
+
+- Hands and bodies cost nothing to publish and cover every player, Touch or not.
+- The atlas stays for sockets, plug tips and patches, which the arrays cannot express. Protocol 9, the DPS light digits, the SPS pointer names and the owner id all stay as they are.
+- **The search runs once per plug, not once per vertex, but only if S3 proves it can.** A resolver renderer would run the 27-cell search once and write the answer into a margin row, so the plug's vertices read 1 or 2 values. The catch: a resolver reading the atlas before this camera's grab sees whatever the global held, possibly another camera's grab with a different layout. If S3 fails, the fallback is two named grabs with the resolver between them, costed against S1's per-grab slope. If that also fails, the per-vertex search stays.
+
+**Deformation: a stateless dent, a new patcher role beside Plug and Socket.**
+
+- Each vertex pushes out along a sphere or capsule around each nearby contact, so it wraps round and is never flat. Depth is the maximum over contacts, never a sum, and is clamped to the part's own radius.
+- **There is no carried state:** no helper skin, no textures carried between frames, no parser, no Blitter. Every squash root cause in section 6 came from carried state.
+- **The per-vertex player scan is the real cost.** 255 players times 8 points per vertex, on every pass (both eyes, caster, mirrors, portrait), is orders of magnitude above the old light dent. A loop that long is also cut by Shader Filtering at limit 128. So the dent first rejects players by distance once per part (from the object's position), then scans a fixed handful. S5 measures this before any dent is designed further.
+- **Fingers make the resolver essential.** Reading ten fingertips per vertex out of the atlas would bring back the search the resolver exists to remove. So a dented part gets its own resolver: once per part, it writes the nearest fingertips (up to 16) into a margin row, and each vertex tests that fixed short list, unrolled. If S3 rules out every resolver, fingers fall back to the palm ball.
+
+**Reactions and haptics go through what already works.** CVR contacts fire on the wearer only, written straight to synced parameters (today's `YAPS/<socket>/Depth` pattern). OGB and OSC read the same names.
+
+Two limits are stated plainly:
+- A non-Touch player's hand dents flesh, from the arrays, but fires no reaction or haptic: it has no contact sender. Reactions need a Touch avatar on both ends.
+- With the Cameras filter off, the arrays are gone, so the dent rests and the plugs fall back to lights.
+
+**What gating can and cannot do.** Idle cost near zero is only possible in a room where every YAPS avatar has been rebuilt on Touch. An avatar built with 5.0.4 or older always grabs, and the grab is shared, so one old avatar puts everyone at full active cost. A gate must switch the writers too, or their dots show in void and transparent cameras. And a 1.5 m "near" contact on every avatar spends the instance's 512 overlapping pairs, which in a crowd can block real touches. So the gate is built only if S1 finds the grab expensive, and S7 counts pairs before it ships.
+
+## 5. Weight budget
+
+Proposed numbers; Joe sets the final ones (decision 3). Everything is measured on Joe's 4080 in game. A tester with a weak card (1070 or 1660 class) is recruited before S1, so the weak-card column is a real figure, not an estimate.
+
+| Item | 4080 (Joe) | Weak card (tester) |
+|---|---|---|
+| Idle, nothing near, only rebuilt avatars present | ≤ 0.03 ms a VR frame | ≤ 0.08 ms |
+| Active per camera: grabs, writers, resolvers | ≤ 0.15 ms | ≤ 1.0 ms |
+| Dent per dented part (60k vertices), all passes | from S5, set then | from S5 |
+| Plug after the resolver | ≤ 50% of today's plug on the same card | same |
+| New sync bits | the gate bool (if built) plus Phase 4's names, listed per part and per avatar and checked against the 3200 cap | |
+| Shader properties added per patched shader | ≤ 20 on top of today's ~124, counted for the dent's radius, clamp and per-kind settings | |
+| Fresh fxc compile of a patched body | ≤ +15% over today's plug-only patch | |
+| First-load hitch, new DXBC per avatar | ≤ 40 KB | |
+| Upload size | ≤ +0.5 MB per avatar | |
+| Shader Filtering at loop limit 128 | identical output, tested with more than 128 players faked | |
+
+## 6. Squash's return, failure by failure
+
+| Old failure | Root cause | Under Touch |
+|---|---|---|
+| Exploded in first person, and on remote copies | Frozen helper skin, carried state | No helper skin, no state |
+| Shader Filtering gave loops one pass | Heavy `[loop]` | Per-part prefilter, fixed scan, tested at 128 |
+| Flat one-sided push, drag slit | Summed shares, flat seam | Sphere or capsule per contact, max not sum |
+| Cone stretch, a let-go hand threw the tissue | The push moved the part; carried speed | Dent only, clamped; a fist only changes radius |
+| Bursts, flicker, `Squeeze` read 0 | Parser readback lag, coupled texels | No parser, no texels |
+| Snap and teleport tore the tissue | Carried state | One frame of correct dent |
+| 0-vertex `Jelly_Skin` | Asset saved empty | No generated mesh |
+| 9 s load freeze, 6-minute upload, 128 to 143 s first compile | 44k-instruction step, heavy includes | No step shader; S4 times the dent's compile and hitch first |
+| What Joe saw and the renders differed | Editor fakes | Judged in game only |
+| Setup order confused testers | UI flow | Parts, then build, then test, from day one |
+| **Out of v1:** wobble, jiggle after a slap, give-back, grip | All need state | Joe's call (decision 4) |
+
+## 7. Spikes, in order
+
+**Measuring in game.** Every spike uses the SteamVR frame graph (GPU ms) on a quiet machine. Each test avatar has an **amplifier** toggle that adds N copies of the thing measured. For grabs, each copy uses its own name, so each one really copies the screen. A 0.05 ms effect becomes 0.4 to 0.8 ms and stands clear of the graph's roughly 0.1 ms noise; the cost per unit is the slope. Anything about motion or timing is recorded, not judged by eye: a slow-motion capture, or a debug shader that flashes on each change, filmed.
+
+Each spike lists: question, setup, pass bar (set now), and the move if it fails.
+
+**S0. Toolkit audit.** Section 2. Joe approves the list.
+
+**S1. The grab's cost in game, per camera.**
+- **Setup:** toggles for 0, 4, 8 and 16 extra distinct named grabs. Joe reads the GPU ms standing still in a quiet world, then with a mirror in view, with the portrait open, and with MSAA at 2x and 4x. The weak-card tester repeats it.
+- **Pass:** ≤ 0.10 ms per grab with no mirror on the 4080, and MSAA adds ≤ 50%.
+- **Fail:** above 0.15 ms per grab makes gating (S7) mandatory, and the paint-back must go (S2).
+
+**S2. The paint-back grab: its cost, and whether it is needed.**
+- **Setup:** a toggle that turns the paint-back off. Joe reads the ms, then looks at the screen corner in a void world, in the portrait and in a transparent camera.
+- **Pass:** it costs under 40% of one S1 grab, or the dots without it show only in void cameras.
+- **Fail:** restore the rect only, or accept dots in void cameras.
+
+**S3. Whose grab does a resolver read?**
+- **Setup:** writers paint a colour that names the camera (left eye, mirror, portrait, by target size). A resolver drawn before the grab copies that pixel onto a quad above Joe's head. Mirror and portrait on and off, recorded.
+- **Pass:** the read before the grab always comes from the same camera's previous frame, and that layout decodes.
+- **Fail:** test the two-grab design (resolver between two named grabs) against S1's slope. If that costs more than the per-vertex search saves, the search stays.
+
+**S4. Compile and hitch with the dent role.** Runs alongside the dent's first draft.
+- **Setup:** an editor timing script on a patched body: fresh fxc compile and first-draw DXBC size.
+- **Pass:** the section 5 budget.
+- **Fail:** the dent leaves the shadow caster, or splits into its own variant.
+
+**S5. The dent's per-vertex player scan.**
+- **Setup:** an editor probe, GPU held busy, on a 60k body times every camera pass, with 255 fake players: full scan against the per-part prefilter. Then Filtering at 128 with more than 128 faked.
+- **Pass:** the prefiltered dent fits a budget Joe accepts, and Filtering gives identical output.
+- **Fail:** fewer points (hands only), or the dent dies (kill criterion K2).
+
+**S6. Body-point precision and range.**
+- **Setup:** a debug shader draws a dot at every array point and flashes on each update. Joe and a partner touch chests; recorded at 1 m, 10 m and, if possible, in a busy instance.
+- **Pass:** hand dot within 4 cm of the palm, locally and remotely. At least 20 updates a second within 2 m, counted from the recording. No zeroed or frozen points for visible players.
+- **Fail:** a fixed per-kind offset if the error is steady; the hands dent dies if it is noisy (K3).
+
+**S7. The proximity gate.** Only if S1 is costly.
+- **Setup:** a wearer contact writes a synced bool straight, with no animator driver (the clobber trap), and switches the clear, the grab and the writers. Joe reads the ms with a partner far and near, the partner walks in, recorded. The overlapping-pair count is read in a busy instance.
+- **Pass:** idle within noise of no avatar; remote first-touch lag ≤ 300 ms; no visible pop at walking speed; the pair count does not crowd out real touches.
+- **Fail:** a wider trigger, or no gate.
+
+**S8. The resolver's saving.**
+- **Setup:** an editor probe, GPU held busy: today's plug against the resolver plus 2-tap vertices. Then Joe moves a plug into a socket at 1 m/s, filmed in slow motion.
+- **Pass:** plug GPU time cut by at least 50%, and no gap between plug and socket at 1 m/s.
+- **Fail:** keep the search, and add a resolver "nothing here" flag that saves only the idle cost.
+
+**S10. Fingertips.**
+- **Setup:** a test avatar writes its ten fingertips into the atlas, and a dented test part runs its own resolver. Joe presses a partner's soft part with an open hand, then a squeeze, filmed from both screens. An editor probe loads 20 avatars of fingertips (200 shapes) for clashes and resolver cost.
+- **Pass:** each finger leaves its own dent on a part dense enough to show it, on both screens. Clashes at most 1 per 1000 frames within range. Resolver plus finger tests within the dent budget.
+- **Fail:** fingers fall back to the palm ball. If the resolver itself fails, see S3.
+
+**S9. In-game checks, folded into the Phase 1 and 2 sessions.**
+- **Remote match:** the dent's shape matches on both screens. Both are recorded with a visible clock, or only the shape is compared.
+- **Own view:** the dent shows in first person, desktop and VR, and in the mirror.
+- **Filters:** with the Cameras filter off or custom shaders blocked, the viewer sees the rest shape and lights-only plugs, with no explosion and no error spam.
+- **Weight:** the weak-card tester reports no stutter.
+
+**Order:** S0, then S1, S2 and S3 together (one avatar, one session; S3 now decides fingers too), then S8, then S4 and S5 with the dent's first draft, then S6, then S10, then S7 only if S1 was costly. S9 runs inside the phases.
+
+## 8. Decisions for Joe (default in brackets)
+
+1. **Where it lives.** DECIDED 2026-11-30: AvatarBridge Touch, in the Toolkit, public package; YAPS stays the 18+ add-on on top.
+2. **What comes first.** [Phase 1, lighter plugs, before any new feature: weight was the worry, and it helps every user.]
+3. **The weight budget numbers in section 5.** [As proposed, final after S1 and S5.]
+4. **v1 is depth only:** no wobble, no velocity, no grip. [Yes; stateful ideas need their own plan.]
+5. **Old avatars.** Idle cost is only reached when every YAPS avatar in the room is rebuilt. [Rebuild prompts in the setup window and release notes, no forced change.]
+6. **Surface patches** for a partner's hips or belly, beyond the 8 body points. [Not until Phase 3 has been worn; hips read as a ball until then.] Fingertips are in scope (S10), at Joe's request.
+7. **How many tuning rounds** before the dent is judged. [Two.]
+8. **A one-frame plug lag** for about half the plug cost. [Yes, if S8 shows no gap at 1 m/s.]
+9. **Android or standalone ChilloutVR viewers.** [Check whether any exist before Phase 2; they see the rest shape.]
+
+Dropped from this plan: floors (the root point is the player's own feet, not the floor) and body-to-body patches beyond decision 6.
+
+## 9. Phases after the spikes
+
+**Phase 1: lighter plugs, nothing new.** The resolver (if S3 passes), gating (if S1 says so), and the paint-back decision.
+- **Exit:** plug cost at or under S8's bar, idle at or under budget, reach and bend unchanged in a normal session, a light corpus clean (on Joe's order).
+
+**Phase 2: hands and fingers dent flesh.** The dent role on one chosen part, with its own resolver. Fingertips from Touch avatars, a palm ball from everyone else. Setup order: parts, then build, then test.
+- **Exit:** S9 and S10 pass; Joe judges it "flesh, not a plane" on his avatar and a partner's; within budget on both cards.
+
+**Phase 3: shapes press flesh.** Plug tips dent flesh through the same resolver. Sockets open from the atlas plug tip, with lights kept as the fallback.
+- **Exit:** a plug dents correctly on both screens, and an old lights-only avatar still opens.
+
+**Phase 4: standard reaction names.** One documented set of synced wearer-contact parameters (depth, touched-by-hand, kind), with bits listed per part and per avatar against the 3200 cap.
+- **Exit:** a creator wires a blush or a sound from the docs alone, and OGB and OSC read the same names.
+
+## 10. Kill criteria (agreed before any result)
+
+- **K1:** on the 4080, two grabs per VR frame cost more than 0.3 ms (0.6 ms on the weak card), and no gate brings idle under budget. The atlas cannot be the field. Fall back to body points plus lights, and drop shapes pressing flesh.
+- **K2:** S5 finds no prefilter that fits the dent budget. The dent dies; Phase 1's plug saving alone continues.
+- **K3:** remote hand points are off by more than 6 cm, or update fewer than 10 times a second within 2 m. The hands dent dies.
+- **K4:** after the agreed tuning rounds, Joe judges the dent "a plane collider, not flesh". Touch stops at Phase 1, and squash stays parked until a stateful idea has its own plan.
+- **K5:** Phase 1 cannot keep plug reach and bend identical. Roll back to the per-vertex search.
+- **K6:** S10 fails and no resolver works (S3). Fingers are dropped and hands stay a palm ball; Touch goes on without them.
+
+## 11. Open, not closed by this plan
+
+- Whether the texture parser can ever drive synced parameters; reactions use wearer contacts until then.
+- Whether the Koneko Sensor, NAK.Contacts or WASM ever ship in the CCK. If one does, the transport is re-planned around it.
+- Velocity-based "how hard".
+- Network IK culling: a frozen far point must read as stale, not as a touch.
+- The dent's shadow: it stays at rest unless the caster dents too, which doubles the cost. S4 decides.
