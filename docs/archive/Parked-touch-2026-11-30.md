@@ -1,3 +1,33 @@
+# Parked: Touch, 2026-11-30
+
+Joe tested the hand dent prop in game on 2026-11-30 and parked Touch: "it's not working the way I want, and
+every time we get close, there's always issues with it that are just unfixable until WASM or scripting".
+The limit is the input, not the shader. The player arrays give each hand one point and a gesture, with no
+fingers and no hand rotation, so every other player's hand is a guess.
+
+Revisit when ChilloutVR gives avatars scripting (WASM) or finger and hand rotation data.
+
+The code is in git at `584816b6` and gone from the tree:
+`git checkout 584816b6 -- Editor/Touch Editor/Touch.meta Dev/Probes/Touch` brings it back. The Toolkit
+audit (step 0, 13 cards to 9) stays; it stands on its own. The plan below is as it stood, with what the
+spikes found in section 12.
+
+## Open from the dent's cold review (2026-11-30), not fixed yet
+
+- `touch_dent.cginc` declares `CVRGlobalParams1` unless `yaps_resolve.cginc` came first; included the other way round
+  they clash. Needs a guard in `yaps_resolve.cginc`, so a FreshCompileTimeTest run.
+- Thin parts: a hand pressed in further than the part is thick pushes the skin out through the far side.
+- The palm-facing blend switches at `lay` about 0.5; a hand coming down onto skin that faces it from above can flip there.
+- Scale: the normal-tilt constant (0.01) and the maximum depth are metres, not eye heights; a tiny or huge avatar's dent
+  bends light like a 1.55 m one.
+- Tangents are not bent with the normal, so normal maps on a dent shade slightly wrong.
+- Cost counts once per pass: ForwardAdd and shadow casters each run the dent again.
+- The 4-hand cap: a fifth hand in reach is dropped at once, so a dent can pop when a hand enters or leaves a crowd.
+- Crossed hands still put the guessed shoulder on the wrong side. The arrays carry no body facing, so a hand reaching
+  forward while the other hangs at the side still leans the shoulder guess forward.
+
+---
+
 # Touch: attack plan
 
 PLAN ONLY, 2026-11-30. Nothing here is built. Joe approves the plan and the decisions in section 8 before any spike starts.
