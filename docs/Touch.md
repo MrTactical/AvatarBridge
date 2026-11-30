@@ -46,9 +46,9 @@ Two layers, read the same way by any consumer:
 
 A body point is a bone, not a surface. A hand point is the hand bone, not the palm, and the hips are one point with no direction. Each kind gets a radius and an offset measured in S6. A partner's hips will read as a ball unless patches are built (decision 6).
 
-**Fingers.** Joe, 2026-11-30: people want deformation all the way down to the fingers. The arrays carry no fingers and no hand rotation, so a finger-level press can only come from the toucher's own avatar: a Touch avatar writes its ten fingertips into the atlas as small shapes. That gives three levels:
-- **The toucher wears a Touch avatar:** each fingertip dents on its own, so a grab or a squeeze shows finger marks.
-- **The toucher does not:** their hand dents as one palm-sized ball, from the array point.
+**Fingers.** Joe, 2026-11-30: people want deformation all the way down to the fingers. The arrays carry no fingers and no hand rotation, but each hand's w holds the player's gesture (synced like GestureLeft: -1 open, 0 to 1 relaxed to fist, 2 thumbs up, 3 gun, 4 point, 5 victory, 6 rock). So every player's hand is guessed: it points from an estimated shoulder through the wrist, its palm faces the skin it touches, and the gesture says which fingers are out. That gives three levels:
+- **The toucher wears a Touch avatar (later, S10):** its real fingertips go into the atlas and correct the guess.
+- **Everyone else:** a gesture-shaped print from the arrays: one fingertip for a point, palm and four fingers for an open hand, knuckles for a fist. Wrong where the wrist bends or the fingers curl in a way the gesture does not say.
 - **On every avatar,** a dent can be no finer than the skin's own vertex spacing. A low-poly chest with vertices 1 to 2 cm apart shows a soft hand print, not five fingers. The setup reports the spacing on each dented part.
 
 A consumer asks with a point and a radius. It gets back up to 4 nearest contacts: position, normal (shapes only), kind, owner, and depth. "How hard" means depth only in v1.
@@ -66,7 +66,7 @@ A consumer asks with a point and a radius. It gets back up to 4 nearest contacts
 - Each vertex pushes out along a sphere or capsule around each nearby contact, so it wraps round and is never flat. Depth is the maximum over contacts, never a sum, and is clamped to the part's own radius.
 - **There is no carried state:** no helper skin, no textures carried between frames, no parser, no Blitter. Every squash root cause in section 6 came from carried state.
 - **The per-vertex player scan is the real cost.** 255 players times 8 points per vertex, on every pass (both eyes, caster, mirrors, portrait), is orders of magnitude above the old light dent. A loop that long is also cut by Shader Filtering at limit 128. So the dent first rejects players by distance once per part (from the object's position), then scans a fixed handful. S5 measures this before any dent is designed further.
-- **Fingers make the resolver essential.** Reading ten fingertips per vertex out of the atlas would bring back the search the resolver exists to remove. So a dented part gets its own resolver: once per part, it writes the nearest fingertips (up to 16) into a margin row, and each vertex tests that fixed short list, unrolled. If S3 rules out every resolver, fingers fall back to the palm ball.
+- **Fingers make the resolver essential.** Reading ten fingertips per vertex out of the atlas would bring back the search the resolver exists to remove. So a dented part gets its own resolver: once per part, it writes the nearest fingertips (up to 16) into a margin row, and each vertex tests that fixed short list, unrolled. If S3 rules out every resolver, fingers fall back to the gesture guess, which needs no resolver.
 
 **Reactions and haptics go through what already works.** CVR contacts fire on the wearer only, written straight to synced parameters (today's `YAPS/<socket>/Depth` pattern). OGB and OSC read the same names.
 
@@ -214,3 +214,11 @@ Dropped from this plan: floors (the root point is the player's own feet, not the
 - Velocity-based "how hard".
 - Network IK culling: a frozen far point must read as stale, not as a touch.
 - The dent's shadow: it stays at rest unless the caster dents too, which doubles the cost. S4 decides.
+
+## 12. Spike log
+
+**2026-11-30, hand dent, editor (Joe: "go ahead").** `Editor/Touch/touch_dent.cginc`, stateless, read from the player arrays only. Probes in `Dev/Probes/Touch`.
+- **Cost (S5), RTX 4080, ns per vertex over the floor:** 0 players 0.003; 16 players far 0.13; 64 far 0.62; 255 far 1.48. With hands on the part the per-hand shapes are below the probe's noise (under 0.05). A 20k-vertex part: 2.6 us a pass at 16 players, 12.5 at 64, 30 at 255. The player scan is the cost, not the fingers.
+- **Shader Filtering:** the scan is a short `[loop]` that keeps the first 4 hands in reach; the shapes after it are unrolled. Its cut point at limit 128 is not measured yet.
+- **Look:** film `D:/Claude/scratch/touch-spike-2026-11-30/touch-dent-film.mp4` (point, open, fist, victory, gun, a stroke, and the 642-vertex ball). The open hand leaves palm and finger grooves on a dense ball.
+- **In game, owed:** a 10242-vertex test ball (`Touch test ball`, under Kar's chest, "Touch spike" folder beside the prefab; `TouchSpikeBall.Remove` takes it off). Checks: own hands in first person and the mirror, a friend's gestures, both screens alike, gesture values arriving for remote players at all (the decompile says they do; never seen).

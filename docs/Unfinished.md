@@ -506,6 +506,8 @@ The whole plan, spikes and decisions are in `Touch.md`. Squash comes back as one
 Touch lives in the Toolkit, public package; YAPS stays the 18+ add-on on top (decided 2026-11-30). Joe wants deformation
 down to the fingers: fingertips come from Touch avatars through the atlas, a palm ball from everyone else (spike S10).
 Step 0, the Toolkit audit, is DONE (2026-11-30): 13 cards to 9, the list in `Touch.md` section 2.
+Hand dent spike started 2026-11-30 (`Editor/Touch/touch_dent.cginc`): every player's hand guessed from the arrays and its gesture;
+the editor cost and film are in `Touch.md` section 12. Owed: Joe's in-game check of the test ball on Kar.
 
 ### AvatarBridge Chambers: a home world with a test wing. Joe's idea 2026-10-20. STARTED 2026-11-18 in its own private repository
 
