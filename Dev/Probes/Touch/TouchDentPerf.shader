@@ -2,7 +2,8 @@
 // grid at the probe's fake hands, as a body part's vertex stage would; pass 1 runs nothing and is
 // the floor to subtract. Every point lands behind the far plane, so nothing rasterises, but its
 // position depends on the push, so the dent cannot be compiled out. Pass 2 is the print: the push
-// over a 20 cm patch of a ball round a contact, one point per pixel of a 256 square. Lives in
+// and the bent normal over a 20 cm patch round a contact on a ball, or on a plate when the radius
+// is 0, one point per pixel of a 256 square. Lives in
 // Assets/AvatarBridge/Editor/DevTools when deployed, hence the relative include.
 Shader "Hidden/TouchDentPerf"
 {
@@ -40,21 +41,25 @@ Shader "Hidden/TouchDentPerf"
         float4 _PrintCentre;   // the ball: centre, radius
         float3 _PrintDir, _PrintT1, _PrintT2;
 
-        struct v2fPrint { float4 pos : SV_POSITION; float push : TEXCOORD0; };
+        struct v2fPrint { float4 pos : SV_POSITION; float push : TEXCOORD0; float facing : TEXCOORD1; };
 
         v2fPrint vertPrint(uint id : SV_VertexID)
         {
             float2 uv = (float2(id & 255, id >> 8) + 0.5) / 256.0;
             float2 t = (uv * 2 - 1) * 0.1;
-            float3 n = normalize(_PrintDir * _PrintCentre.w + _PrintT1 * t.x + _PrintT2 * t.y);
-            float3 p = _PrintCentre.xyz + n * _PrintCentre.w;
+            bool flat = _PrintCentre.w <= 0;
+            float3 n = flat ? _PrintDir : normalize(_PrintDir * _PrintCentre.w + _PrintT1 * t.x + _PrintT2 * t.y);
+            float3 p = flat ? _PrintCentre.xyz + _PrintT1 * t.x + _PrintT2 * t.y : _PrintCentre.xyz + n * _PrintCentre.w;
+            float3 n0 = n;
             v2fPrint o;
             o.push = TouchDent(p, n, 0.04);
+            o.facing = dot(n, n0);
             o.pos = float4(uv * 2 - 1, 0.5, 1);
             return o;
         }
 
-        float4 fragPrint(v2fPrint i) : SV_Target { return i.push; }
+        // r: the push, g: how far the dented normal still faces the old one.
+        float4 fragPrint(v2fPrint i) : SV_Target { return float4(i.push, i.facing, 0, 0); }
         ENDCG
 
         Pass

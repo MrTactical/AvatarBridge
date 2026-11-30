@@ -17,6 +17,9 @@
 #ifndef TOUCH_HANDS
 #define TOUCH_HANDS 4
 #endif
+#if TOUCH_HANDS > 4
+#error TOUCH_HANDS is at most 4: the hands found are kept in one float4
+#endif
 
 // Declared at the client's capacity: Unity locks an array's size at first bind. The macros, not a
 // bare cbuffer: a surface shader's analysis pass refuses the keyword.
@@ -41,36 +44,39 @@ float TouchScale(float4 root)
 
 // How deep the skin at p goes for a ball of radius r round c, along the inward ray d. A ray through
 // the ball goes to its far side; one passing beside it goes to c's depth, fading out by m, so the
-// skin drapes over the ball with no crease at the dent's edge.
-float TouchBallPush(float3 p, float3 d, float3 c, float r, float m)
+// skin drapes over the ball with no crease at the dent's edge. Only if the ray meets the ball within
+// `under` of the skin, fading out by twice that: one it first meets deeper, past a thin part or
+// round a curved one, is on the far side and not this vertex's to wrap. Each ball by its own depth,
+// or a neighbour's shallow edge would switch a deep ball on from one vertex to the next.
+float TouchBallPush(float3 p, float3 d, float3 c, float r, float m, float under)
 {
     float3 o = c - p;
     float t = dot(o, d);
     float side2 = max(dot(o, o) - t * t, 0);
-    if (side2 < r * r) return t + sqrt(r * r - side2);
+    float halfChord = sqrt(max(r * r - side2, 0));
     float x = saturate((sqrt(side2) - r) / m);
-    return max(t, 0) * (1 - x) * (1 - x);
+    float push = side2 < r * r ? t + halfChord : max(t, 0) * (1 - x) * (1 - x);
+    return push * saturate(2 - (t - halfChord) / under);
 }
 
 // How far vertex p moves inward along -n for capsule a-b of radius r: the deepest of three balls on
 // its axis, the point nearest the inward ray and both ends. The ends matter for a finger pushed
 // straight in, where the tip is deepest. Shapes already under the skin count, or a finger pressed
-// in deeper than its own thickness would leave no mark, but only close to p: a shape the inward
-// ray finds deep inside, on a curved part or past a thin one, is not this vertex's to wrap.
+// in deeper than its own thickness would leave no mark, within the reach TouchBallPush allows.
 // q: the axis point used.
-float TouchCapsulePush(float3 p, float3 n, float3 a, float3 b, float r, out float3 q)
+float TouchCapsulePush(float3 p, float3 n, float3 a, float3 b, float r, float under, out float3 q)
 {
     float3 d = -n, ba = b - a, w0 = p - a;
     float baba = max(dot(ba, ba), 1e-9);
     q = p;
+    // Past this no ball on the axis both reaches p's ray and begins within 2 * under of it.
     float gap = length(w0 - ba * saturate(dot(w0, ba) / baba)) - r;
-    if (gap >= 1.5 * r) return 0;
+    if (gap >= 2 * under + 1.6 * r) return 0;
     float along = dot(d, ba), k2 = baba - along * along;
     float u = k2 > 1e-6 * baba ? saturate((dot(ba, w0) - along * dot(d, w0)) / k2) : (along > 0 ? 1 : 0);
     q = a + ba * u;
     float m = 0.6 * r;
-    float push = max(TouchBallPush(p, d, q, r, m), max(TouchBallPush(p, d, a, r, m), TouchBallPush(p, d, b, r, m)));
-    return push * (1 - smoothstep(0.5 * r, 1.5 * r, gap));
+    return max(TouchBallPush(p, d, q, r, m, under), max(TouchBallPush(p, d, a, r, m, under), TouchBallPush(p, d, b, r, m, under)));
 }
 
 void TouchKeep(float push, float3 q, inout float best, inout float3 bestQ)
@@ -78,17 +84,23 @@ void TouchKeep(float push, float3 q, inout float best, inout float3 bestQ)
     if (push > best) { best = push; bestQ = q; }
 }
 
-// One guessed hand against vertex p. side: 0 left, 1 right.
-void TouchHand(float3 p, float3 n, float4 hand, float4 root, float4 head, float4 chest, float side,
-               inout float best, inout float3 bestQ)
+// One guessed hand against vertex p. side: 0 left, 1 right. other: the same player's other hand.
+void TouchHand(float3 p, float3 n, float4 hand, float3 other, float4 root, float4 head, float4 chest, float side,
+               float under, inout float best, inout float3 bestQ)
 {
     float h = TouchScale(root);
     float3 w = hand.xyz;
 
     float3 up = head.xyz - chest.xyz;
     up = dot(up, up) > 1e-6 ? normalize(up) : float3(0, 1, 0);
-    float3 out_ = w - chest.xyz;
-    float3 lateral = out_ - up * dot(out_, up);
+    // This hand's side of the body, from the other hand: the wrist's way from the chest flips the
+    // moment a hand reaches across, the other hand's way only when the hands cross, and a reach
+    // forward mostly cancels in it. Hands close together say nothing, so there the chest takes over.
+    float3 across = dot(other, other) > 1e-6 ? w - other : 0;
+    across -= up * dot(across, up);
+    float3 own = w - chest.xyz;
+    own -= up * dot(own, up);
+    float3 lateral = across + own * saturate(1 - length(across) / (0.1 * h));
     float latLen = length(lateral);
     float3 shoulder = chest.xyz + up * (TouchShoulder.x * h) + (latLen > 1e-4 ? lateral / latLen : 0) * (TouchShoulder.y * h);
     float3 a = w - shoulder;
@@ -117,15 +129,14 @@ void TouchHand(float3 p, float3 n, float4 hand, float4 root, float4 head, float4
     float t = squeeze ? saturate(g) : 0;
 
     float3 q;
-    float3 index = w + mul(TouchHandJoint[g0 * 20 + 4], frame);
-    float3 little = w + mul(TouchHandJoint[g0 * 20 + 16], frame);
 
-    // Palm: wrist to the index and little knuckles, as thick as the measured palm.
-    float palmR = TouchPalm.y * h;
-    float3 lift = pd * (TouchPalm.x * h);
-    float3 heel = w + a * palmR + lift;
-    TouchKeep(TouchCapsulePush(p, n, heel + (index - w) * 0.4, index + lift, palmR, q), q, best, bestQ);
-    TouchKeep(TouchCapsulePush(p, n, heel + (little - w) * 0.4, little + lift, palmR, q), q, best, bestQ);
+    // Palm: one capsule under each metacarpal, heel to knuckle, as thick as the measured skin there.
+    [unroll]
+    for (int m = 0; m < 4; m++)
+    {
+        float4 c = TouchPalm[m];
+        TouchKeep(TouchCapsulePush(p, n, w + mul(c.xzw, frame), w + mul(c.yzw, frame), TouchPalmRadius[m] * h, under, q), q, best, bestQ);
+    }
 
     // Fingers, thumb to little: proximal to intermediate to distal to tip, as the gesture holds them.
     [unroll]
@@ -140,9 +151,9 @@ void TouchHand(float3 p, float3 n, float4 hand, float4 root, float4 head, float4
         // The tip point is the skin's end; the capsule's round cap must not reach past it.
         float3 tipDir = j3 - j2;
         j3 -= tipDir * (r.z / max(length(tipDir), r.z * 1.5));
-        TouchKeep(TouchCapsulePush(p, n, j0, j1, r.x, q), q, best, bestQ);
-        TouchKeep(TouchCapsulePush(p, n, j1, j2, r.y, q), q, best, bestQ);
-        TouchKeep(TouchCapsulePush(p, n, j2, j3, r.z, q), q, best, bestQ);
+        TouchKeep(TouchCapsulePush(p, n, j0, j1, r.x, under, q), q, best, bestQ);
+        TouchKeep(TouchCapsulePush(p, n, j1, j2, r.y, under, q), q, best, bestQ);
+        TouchKeep(TouchCapsulePush(p, n, j2, j3, r.z, under, q), q, best, bestQ);
     }
 }
 
@@ -167,6 +178,7 @@ float TouchDent(inout float3 p, inout float3 n, float maxDepth)
         if (kept < TOUCH_HANDS && dot(r, r) > 1e-6 && dot(dr, dr) < reach2) { found = int4(0, 1, 2, 3) == kept ? i * 2 + 1 : found; kept++; }
     }
 
+    float under = max(maxDepth, 1e-5);
     float best = 0;
     float3 bestQ = p;
     [unroll]
@@ -176,18 +188,22 @@ float TouchDent(inout float3 p, inout float3 n, float maxDepth)
         int pl = (int) found[k] >> 1;
         float side = (float) ((int) found[k] & 1);
         float4 hand = side > 0.5 ? _CVR_PlayerRightHandPositions[pl] : _CVR_PlayerLeftHandPositions[pl];
-        TouchHand(p, n, hand, _CVR_PlayerRootPositions[pl], _CVR_PlayerHeadPositions[pl],
-                  _CVR_PlayerChestPositions[pl], side, best, bestQ);
+        float3 other = side > 0.5 ? _CVR_PlayerLeftHandPositions[pl].xyz : _CVR_PlayerRightHandPositions[pl].xyz;
+        TouchHand(p, n, hand, other, _CVR_PlayerRootPositions[pl], _CVR_PlayerHeadPositions[pl],
+                  _CVR_PlayerChestPositions[pl], side, under, best, bestQ);
     }
 
     // Soft limit: deep presses flatten out instead of pushing through the body.
-    float push = maxDepth * (1 - exp(-best / max(maxDepth, 1e-5)));
+    float push = maxDepth * (1 - exp(-best / under));
     if (push > 1e-6)
     {
         float3 moved = p - n * push;
+        // Toward the shape's axis, but never past flat: a deep press holds the vertex above the
+        // axis, and the whole way to it would turn the normal into the skin.
         float3 toAxis = bestQ - moved;
+        float3 slope = toAxis - n * dot(toAxis, n) + n * max(dot(toAxis, n), 0.5 * push);
         float lean = saturate(push / (0.01 + push));
-        n = normalize(lerp(n, dot(toAxis, toAxis) > 1e-10 ? normalize(toAxis) : n, lean));
+        n = normalize(lerp(n, normalize(slope), lean));
         p = moved;
     }
     return push;

@@ -7,8 +7,9 @@
 // Writes <dir>/<project>.tsv, one row per avatar, side, gesture and finger point, in the hand's
 // own frame (f along the hand to the middle knuckle, t toward the thumb, p toward the palm) and
 // in units of the avatar's viewpoint height, which is what the player arrays' root w carries.
-// Also body rows (where the shoulder sits from the chest) and thickness rows (finger radius and
-// palm skin, from the meshes the bones skin).
+// Also body rows (where the shoulder sits from the chest). And <dir>/<project>.skin.bin: the posed
+// hand's skin in every gesture as voxels in the same frame, which the template takes its fingertips,
+// finger thickness and palm from and is scored against.
 #if UNITY_EDITOR && CVR_CCK_EXISTS
 using System;
 using System.Collections.Generic;
@@ -93,6 +94,7 @@ namespace AvatarBridge.Regression
                 .OrderBy(p => p).ToList();
             Log($"{project}: {prefabs.Count} avatar prefabs");
 
+            using var skinOut = new BinaryWriter(File.Create(Path.Combine(outDir, project + ".skin.bin")));
             var rows = new StringBuilder();
             rows.AppendLine("project\tavatar\tkind\tside\tgesture\tname\tf\tt\tp\textra");
             var seen = new HashSet<string>();
@@ -112,7 +114,7 @@ namespace AvatarBridge.Regression
                     float view = cvr.viewPosition.y * root.transform.lossyScale.y;
                     if (view < 0.05f) continue;
                     string name = Path.GetFileNameWithoutExtension(path);
-                    if (Measure(project, name, root, animator, view, poses, rows)) measured++;
+                    if (Measure(project, name, root, animator, view, poses, rows, skinOut)) measured++;
                 }
                 catch (Exception e) { Log($"skip {path}: {e.GetType().Name} {e.Message}"); }
                 finally
@@ -133,7 +135,7 @@ namespace AvatarBridge.Regression
         }
 
         static bool Measure(string project, string avatar, GameObject root, Animator animator, float view,
-            Dictionary<(int, bool), List<(int, float)>> poses, StringBuilder rows)
+            Dictionary<(int, bool), List<(int, float)>> poses, StringBuilder rows, BinaryWriter skinOut)
         {
             var handler = new HumanPoseHandler(animator.avatar, animator.transform);
             var pose = new HumanPose();
@@ -185,6 +187,10 @@ namespace AvatarBridge.Regression
                 t = (t - f * Vector3.Dot(t, f)).normalized;
                 Vector3 p = right ? Vector3.Cross(f, t) : Vector3.Cross(t, f);
                 Vector3 Local(Vector3 w) { Vector3 d = w - o; return new Vector3(Vector3.Dot(d, f), Vector3.Dot(d, t), Vector3.Dot(d, p)) / view; }
+                // Skin only for hands near the usual size (wrist to middle knuckle about 0.062 eye heights):
+                // the template drops the rest, and a hand ten times too big fills millions of voxels.
+                float knuckle = (middle.position - o).magnitude / view;
+                var skin = knuckle > 0.035f && knuckle < 0.1f ? SkinPrep(animator, right, hand) : null;
 
                 for (int g = 0; g < Gestures.Length; g++)
                 {
@@ -205,14 +211,8 @@ namespace AvatarBridge.Regression
                         Row("joint", side, gesture, finger + "Tip", Local(tip), estimated ? "estimated" : "bone");
                         any = true;
                     }
+                    if (skin != null) SkinSample(skin, o, f, t, p, view, skinOut, avatar, right, Gestures[g].value);
                 }
-
-                // Thickness, in the open pose: skin vertices each finger bone and the hand bone own.
-                var open = (float[]) rest.Clone();
-                foreach (var (m, value) in poses[(0, right)]) open[m] = value;
-                pose.muscles = open;
-                handler.SetHumanPose(ref pose);
-                Thickness(animator, right, hand, f, t, p, view, (name, v, extra) => Row("thick", side, "-1", name, v, extra));
             }
             pose.muscles = rest;
             handler.SetHumanPose(ref pose);
@@ -220,83 +220,120 @@ namespace AvatarBridge.Regression
             return any;
         }
 
-        // Finger radius: median distance from the bone segment of the vertices that bone owns most.
-        // Palm: the 10th and 90th percentile of those the hand bone owns, along p (palm side
-        // positive) and along t (width).
-        static void Thickness(Animator animator, bool right, Transform hand, Vector3 f, Vector3 t, Vector3 p, float view,
-            Action<string, Vector3, string> row)
+        // The hand's skin: triangles of every skinned mesh whose three corners the hand or a finger bone
+        // owns most, sampled finer than the voxel and kept as voxels in the hand frame. Code per voxel:
+        // 0 palm, 1 + finger * 3 + segment for the fingers, thumb first.
+        const float Voxel = 0.0015f;   // viewpoint heights, about 2.3 mm at 1.55 m
+
+        class SkinPart
+        {
+            public SkinnedMeshRenderer Smr;
+            public Vector3[] Verts;
+            public BoneWeight[] Weights;
+            public int[] Tris;
+            public sbyte[] Code;
+        }
+
+        static List<SkinPart> SkinPrep(Animator animator, bool right, Transform hand)
         {
             string prefix = right ? "Right" : "Left";
-            var owner = new Dictionary<Transform, string>();
-            var segEnd = new Dictionary<Transform, Transform>();
-            owner[hand] = "Palm";
-            foreach (var finger in Fingers)
-            {
-                Transform[] chain = new Transform[3];
-                for (int j = 0; j < 3; j++)
-                    chain[j] = Enum.TryParse(prefix + finger + Joints[j], out HumanBodyBones b) ? animator.GetBoneTransform(b) : null;
+            var code = new Dictionary<Transform, sbyte> { [hand] = 0 };
+            for (int f = 0; f < 5; f++)
                 for (int j = 0; j < 3; j++)
                 {
-                    if (chain[j] == null) continue;
-                    owner[chain[j]] = finger + Joints[j];
-                    segEnd[chain[j]] = j < 2 ? chain[j + 1] : (chain[j].childCount > 0 ? chain[j].GetChild(0) : null);
+                    if (!Enum.TryParse(prefix + Fingers[f] + Joints[j], out HumanBodyBones hb)) continue;
+                    var bone = animator.GetBoneTransform(hb);
+                    if (bone != null) code[bone] = (sbyte) (1 + f * 3 + j);
                 }
-            }
-
-            var dist = new Dictionary<string, List<float>>();
-            var palmP = new List<float>();
-            var palmT = new List<float>();
+            var parts = new List<SkinPart>();
             foreach (var smr in animator.GetComponentsInChildren<SkinnedMeshRenderer>(false))
             {
                 if (!smr.enabled || smr.sharedMesh == null) continue;
+                var mesh = smr.sharedMesh;
                 var bones = smr.bones;
-                var weights = smr.sharedMesh.boneWeights;
-                if (weights == null || weights.Length == 0) continue;
-                bool touches = false;
-                foreach (var b in bones) if (b != null && owner.ContainsKey(b)) { touches = true; break; }
-                if (!touches) continue;
+                var weights = mesh.boneWeights;
+                if (weights.Length != mesh.vertexCount) continue;
+                var vc = new sbyte[weights.Length];
+                bool any = false;
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    int bi = weights[i].boneIndex0;
+                    vc[i] = bi >= 0 && bi < bones.Length && bones[bi] != null && code.TryGetValue(bones[bi], out sbyte c) ? c : (sbyte) -1;
+                    any |= vc[i] >= 0;
+                }
+                if (!any) continue;
+                var tris = new List<int>();
+                for (int s = 0; s < mesh.subMeshCount; s++)
+                {
+                    if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    var tri = mesh.GetTriangles(s);
+                    for (int k = 0; k + 2 < tri.Length; k += 3)
+                        if (vc[tri[k]] >= 0 && vc[tri[k + 1]] >= 0 && vc[tri[k + 2]] >= 0)
+                        {
+                            tris.Add(tri[k]);
+                            tris.Add(tri[k + 1]);
+                            tris.Add(tri[k + 2]);
+                        }
+                }
+                if (tris.Count > 0)
+                    parts.Add(new SkinPart { Smr = smr, Verts = mesh.vertices, Weights = weights, Tris = tris.ToArray(), Code = vc });
+            }
+            return parts;
+        }
 
-                // Skinned by hand from the bind poses: BakeMesh's output space read wrong on half the rigs.
-                var verts = smr.sharedMesh.vertices;
-                var bind = smr.sharedMesh.bindposes;
+        static void SkinSample(List<SkinPart> parts, Vector3 o, Vector3 f, Vector3 t, Vector3 p, float view,
+            BinaryWriter w, string avatar, bool right, float gesture)
+        {
+            var voxels = new Dictionary<long, sbyte>();
+            float step = Voxel * view * 0.7f, scale = 1 / (view * Voxel);
+            foreach (var part in parts)
+            {
+                var bones = part.Smr.bones;
+                var bind = part.Smr.sharedMesh.bindposes;
                 var mats = new Matrix4x4[bones.Length];
                 for (int b = 0; b < bones.Length; b++)
                     mats[b] = bones[b] != null && b < bind.Length ? bones[b].localToWorldMatrix * bind[b] : Matrix4x4.zero;
-                Vector3 Skin(BoneWeight w, Vector3 v) =>
-                    mats[w.boneIndex0].MultiplyPoint3x4(v) * w.weight0 + mats[w.boneIndex1].MultiplyPoint3x4(v) * w.weight1 +
-                    mats[w.boneIndex2].MultiplyPoint3x4(v) * w.weight2 + mats[w.boneIndex3].MultiplyPoint3x4(v) * w.weight3;
-
-                for (int i = 0; i < verts.Length && i < weights.Length; i++)
+                var skinned = new Dictionary<int, Vector3>();
+                Vector3 At(int i)
                 {
-                    var w = weights[i];
-                    if (w.weight0 < 0.5f) continue;
-                    int bi = w.boneIndex0;
-                    if (bi < 0 || bi >= bones.Length || bones[bi] == null || !owner.TryGetValue(bones[bi], out string what)) continue;
-                    Vector3 at = Skin(w, verts[i]);
-                    if (what == "Palm")
-                    {
-                        Vector3 d = at - hand.position;
-                        palmP.Add(Vector3.Dot(d, p) / view);
-                        palmT.Add(Vector3.Dot(d, t) / view);
-                        continue;
-                    }
-                    var a = bones[bi].position;
-                    var bEnd = segEnd[bones[bi]];
-                    Vector3 b2 = bEnd != null ? bEnd.position : a;
-                    Vector3 ab = b2 - a;
-                    float u = ab.sqrMagnitude > 1e-10f ? Mathf.Clamp01(Vector3.Dot(at - a, ab) / ab.sqrMagnitude) : 0;
-                    if (!dist.TryGetValue(what, out var list)) dist[what] = list = new List<float>();
-                    list.Add((at - (a + ab * u)).magnitude / view);
+                    if (skinned.TryGetValue(i, out var v)) return v;
+                    var bw = part.Weights[i];
+                    var x = part.Verts[i];
+                    v = mats[bw.boneIndex0].MultiplyPoint3x4(x) * bw.weight0 + mats[bw.boneIndex1].MultiplyPoint3x4(x) * bw.weight1 +
+                        mats[bw.boneIndex2].MultiplyPoint3x4(x) * bw.weight2 + mats[bw.boneIndex3].MultiplyPoint3x4(x) * bw.weight3;
+                    return skinned[i] = v;
+                }
+                for (int k = 0; k < part.Tris.Length; k += 3)
+                {
+                    int ia = part.Tris[k], ib = part.Tris[k + 1], ic = part.Tris[k + 2];
+                    Vector3 a = At(ia) - o, b = At(ib) - o, c = At(ic) - o;
+                    float edge = Mathf.Max((b - a).magnitude, Mathf.Max((c - a).magnitude, (c - b).magnitude));
+                    int n = Mathf.Clamp(Mathf.CeilToInt(edge / step), 1, 64);
+                    for (int i = 0; i <= n; i++)
+                        for (int j = 0; i + j <= n; j++)
+                        {
+                            float u = i / (float) n, v = j / (float) n, s = 1 - u - v;
+                            Vector3 q = a * s + b * u + c * v;
+                            int x = Mathf.RoundToInt(Vector3.Dot(q, f) * scale), y = Mathf.RoundToInt(Vector3.Dot(q, t) * scale),
+                                z = Mathf.RoundToInt(Vector3.Dot(q, p) * scale);
+                            if (Math.Abs(x) > 200 || Math.Abs(y) > 200 || Math.Abs(z) > 200) continue;   // 0.3 eye heights
+                            long key = ((long) (x + 32768) << 32) | ((long) (y + 32768) << 16) | (long) (z + 32768);
+                            if (!voxels.ContainsKey(key))
+                                voxels[key] = s >= u && s >= v ? part.Code[ia] : u >= v ? part.Code[ib] : part.Code[ic];
+                        }
                 }
             }
-
-            float Pct(List<float> l, float q) { if (l.Count == 0) return float.NaN; l.Sort(); return l[Mathf.Clamp((int) (q * (l.Count - 1)), 0, l.Count - 1)]; }
-            foreach (var kv in dist)
-                row(kv.Key, new Vector3(Pct(kv.Value, 0.5f), Pct(kv.Value, 0.25f), Pct(kv.Value, 0.75f)), "n=" + kv.Value.Count);
-            if (palmP.Count > 0)
+            w.Write(avatar);
+            w.Write((byte) (right ? 1 : 0));
+            w.Write((sbyte) gesture);
+            w.Write(view);
+            w.Write(voxels.Count);
+            foreach (var kv in voxels)
             {
-                row("PalmP", new Vector3(Pct(palmP, 0.1f), Pct(palmP, 0.5f), Pct(palmP, 0.9f)), "n=" + palmP.Count);
-                row("PalmT", new Vector3(Pct(palmT, 0.1f), Pct(palmT, 0.5f), Pct(palmT, 0.9f)), "n=" + palmT.Count);
+                w.Write((short) ((kv.Key >> 32) - 32768));
+                w.Write((short) (((kv.Key >> 16) & 0xffff) - 32768));
+                w.Write((short) ((kv.Key & 0xffff) - 32768));
+                w.Write(kv.Value);
             }
         }
     }

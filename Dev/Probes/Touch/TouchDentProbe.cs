@@ -157,19 +157,22 @@ namespace AvatarBridge.Regression
 
         // The measured hand the shader includes, read from its text so the ghost can never disagree.
         static Vector3[] Joint, FingerR;
-        static Vector2 Palm, ShoulderAt;
+        static Vector4[] Palm;
+        static Vector4 PalmR;
+        static Vector2 ShoulderAt;
         static void LoadTemplate()
         {
             if (Joint != null) return;
             string text = File.ReadAllText(Path.Combine(Application.dataPath, "AvatarBridge/Editor/Touch/touch_hand_template.cginc"));
             var v = new List<float[]>();
-            foreach (Match m in Regex.Matches(text, @"float[23]\(([^)]*)\)"))
+            foreach (Match m in Regex.Matches(text, @"float[234]\(([^)]*)\)"))
                 v.Add(Array.ConvertAll(m.Groups[1].Value.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture)));
             Vector3 V3(float[] x) => new Vector3(x[0], x[1], x[2]);
             Joint = v.GetRange(0, 160).ConvertAll(V3).ToArray();
             FingerR = v.GetRange(160, 5).ConvertAll(V3).ToArray();
-            Palm = new Vector2(v[165][0], v[165][1]);
-            ShoulderAt = new Vector2(v[166][0], v[166][1]);
+            Palm = v.GetRange(165, 4).ConvertAll(x => new Vector4(x[0], x[1], x[2], x[3])).ToArray();
+            PalmR = new Vector4(v[169][0], v[169][1], v[169][2], v[169][3]);
+            ShoulderAt = new Vector2(v[170][0], v[170][1]);
         }
 
         static float Height(int i) => Root[i].w > 0.05f ? Mathf.Clamp(Root[i].w, 0.23f, 9.3f) : 1.55f;
@@ -181,8 +184,19 @@ namespace AvatarBridge.Regression
             LoadTemplate();
             float h = Height(i);
             Vector3 chest = Chest[i], up = ((Vector3) Head[i] - chest).normalized;
-            Vector3 outward = wrist - chest, lateral = outward - up * Vector3.Dot(outward, up);
-            return chest + up * (ShoulderAt.x * h) + (lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero) * (ShoulderAt.y * h);
+            return chest + up * (ShoulderAt.x * h) + OutDir(i, wrist, 1, up) * (ShoulderAt.y * h);
+        }
+
+        // The shader's side of the body for a hand: from the other hand, from the chest when close.
+        static Vector3 OutDir(int i, Vector3 w, int side, Vector3 up)
+        {
+            Vector3 other = side == 1 ? (Vector3) Left[i] : (Vector3) Right[i];
+            Vector3 across = other.sqrMagnitude > 1e-6f ? w - other : Vector3.zero;
+            across -= up * Vector3.Dot(across, up);
+            Vector3 own = w - (Vector3) Chest[i];
+            own -= up * Vector3.Dot(own, up);
+            Vector3 lateral = across + own * Mathf.Clamp01(1 - across.magnitude / (0.1f * Height(i)));
+            return lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero;
         }
 
         // The shader's hand frame (touch_dent.cginc, TouchHand): it points from the guessed shoulder
@@ -193,9 +207,8 @@ namespace AvatarBridge.Regression
             float h = Height(i);
             Vector3 chest = Chest[i], up = (Vector3) Head[i] - chest;
             up = up.sqrMagnitude > 1e-6f ? up.normalized : Vector3.up;
-            Vector3 outward = w - chest, lateral = outward - up * Vector3.Dot(outward, up);
-            Vector3 outDir = lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero;
-            a = w - (chest + up * (ShoulderAt.x * h) + outDir * (ShoulderAt.y * h));
+            Vector3 outDir = OutDir(i, w, side, up);
+            a = w -(chest + up * (ShoulderAt.x * h) + outDir * (ShoulderAt.y * h));
             a = a.sqrMagnitude > 1e-8f ? a.normalized : -up;
             Vector3 rest = -up - outDir, pdRest = rest - a * Vector3.Dot(rest, a);
             pdRest = pdRest.sqrMagnitude > 1e-6f ? pdRest.normalized : Vector3.Cross(a, Mathf.Abs(a.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
@@ -242,8 +255,10 @@ namespace AvatarBridge.Regression
             public string Label;
             public float Gesture;
             public Vector3 Centre, Dir;     // the ball pressed, and where on it (from its centre)
+            public bool Flat;               // a plate instead: Centre is the point on it, Dir its facing
             public Vector3 Lead;            // the template point that meets the skin
             public float Slide;             // metres moved sideways while held
+            public float Deep;              // metres pressed in when held, 0 for 2.5 cm
         }
 
         // The guessed hand as capsules, mirroring TouchHand in touch_dent.cginc against skin facing
@@ -264,11 +279,8 @@ namespace AvatarBridge.Regression
             float t = squeeze ? Mathf.Clamp01(g) : 0;
             void Add(Vector3 p0, Vector3 p1, float r) => caps.Add(new Capsule { A = p0, B = p1, R = r });
 
-            Vector3 index = World(Joint[g0 * 20 + 4]), little = World(Joint[g0 * 20 + 16]);
-            float palmR = Palm.y * h;
-            Vector3 lift = pd * (Palm.x * h), heel = w + a * palmR + lift;
-            Add(heel + (index - w) * 0.4f, index + lift, palmR);
-            Add(heel + (little - w) * 0.4f, little + lift, palmR);
+            for (int m = 0; m < 4; m++)
+                Add(World(new Vector3(Palm[m].x, Palm[m].z, Palm[m].w)), World(new Vector3(Palm[m].y, Palm[m].z, Palm[m].w)), PalmR[m] * h);
             for (int f = 0; f < 5; f++)
             {
                 Vector3 r = FingerR[f] * h;
@@ -358,6 +370,11 @@ namespace AvatarBridge.Regression
             var mat = new Material(shader);
             Ball("Dense ball (40962 vertices)", dense, 0.09f, 6, mat);
             Ball("Low-poly ball (642 vertices)", sparse, 0.09f, 3, mat);
+            // Flat skin, 2 mm between vertices: a wall to poke and a table to lay a hand on.
+            var wall = new Vector3(2.0f, 1.25f, 0);
+            var table = new Vector3(3.0f, 1.1f, 0);
+            Plate("Wall (22801 vertices)", wall, Vector3.back, mat);
+            Plate("Table (22801 vertices)", table, Vector3.up, mat);
 
             var ghost = new Material(Shader.Find("Legacy Shaders/Transparent/Diffuse")) { color = new Color(0.45f, 0.7f, 1f, 0.3f) };
             var armMat = new Material(Shader.Find("Unlit/Color")) { color = new Color(1f, 0.75f, 0.1f) };
@@ -393,7 +410,7 @@ namespace AvatarBridge.Regression
             Vector3 front = new Vector3(-0.1f, 0.05f, -1f).normalized, top = new Vector3(0, 1f, -0.35f).normalized;
             // A laid hand meets the skin with its palm, a little short of the knuckles.
             LoadTemplate();
-            var laid = new Vector3(0.035f, 0, Palm.x + Palm.y);
+            var laid = new Vector3(0.035f, 0, Palm[1].w + PalmR.y);
             var presses = new List<Press>
             {
                 new Press { Label = "point: one fingertip", Gesture = 4, Centre = dense, Dir = front, Lead = Lead(4) },
@@ -403,6 +420,12 @@ namespace AvatarBridge.Regression
                 new Press { Label = "gun: index and thumb", Gesture = 3, Centre = dense, Dir = front, Lead = Lead(3) },
                 new Press { Label = "relaxed hand, stroked across the top", Gesture = 0, Centre = dense, Dir = top, Lead = laid, Slide = 0.08f },
                 new Press { Label = "open hand on 642 vertices", Gesture = -1, Centre = sparse, Dir = top, Lead = laid },
+                new Press { Label = "flat: point", Gesture = 4, Centre = wall, Dir = Vector3.back, Flat = true, Lead = Lead(4) },
+                new Press { Label = "flat: fist", Gesture = 1, Centre = wall, Dir = Vector3.back, Flat = true, Lead = Lead(1) },
+                new Press { Label = "flat: open hand laid down", Gesture = -1, Centre = table, Dir = Vector3.up, Flat = true, Lead = laid },
+                new Press { Label = "flat: relaxed hand laid down", Gesture = 0, Centre = table, Dir = Vector3.up, Flat = true, Lead = laid },
+                new Press { Label = "flat: point, 6 cm deep", Gesture = 4, Centre = wall, Dir = Vector3.back, Flat = true, Lead = Lead(4), Deep = 0.06f },
+                new Press { Label = "flat: open hand laid down, 6 cm deep", Gesture = -1, Centre = table, Dir = Vector3.up, Flat = true, Lead = laid, Deep = 0.06f },
             };
 
             var printMat = new Material(Shader.Find("Hidden/TouchDentPerf"));
@@ -420,7 +443,7 @@ namespace AvatarBridge.Regression
                 pressNo++;
                 labels.AppendLine($"{frame}\t{frame + perPress - 1}\t{p.Label}");
                 Stand(toucher, p.Centre + new Vector3(0.05f, -1.25f, -0.62f));
-                Vector3 contact = p.Centre + p.Dir * 0.09f;
+                Vector3 contact = p.Flat ? p.Centre : p.Centre + p.Dir * 0.09f;
                 side.transform.position = p.Centre + new Vector3(0.62f, 0.02f, contact.z - p.Centre.z);
                 side.transform.LookAt(new Vector3(p.Centre.x, p.Centre.y + (contact.y - p.Centre.y) * 0.5f, p.Centre.z + (contact.z - p.Centre.z) * 0.5f));
                 quarter.transform.position = contact + new Vector3(0.24f, 0.2f, -0.24f) + p.Dir * 0.14f;
@@ -429,10 +452,11 @@ namespace AvatarBridge.Regression
                 {
                     float t = f / (float) (perPress - 1);
                     // In over the first quarter, pressed 2.5 cm by 45%, held to 70%, out by the end.
+                    float deep = p.Deep > 0 ? p.Deep : 0.025f;
                     float depth = t < 0.25f ? Mathf.Lerp(-0.12f, 0f, Smooth(t / 0.25f))
-                                : t < 0.45f ? Mathf.Lerp(0f, 0.025f, Smooth((t - 0.25f) / 0.2f))
-                                : t < 0.7f ? 0.025f
-                                : Mathf.Lerp(0.025f, -0.12f, Smooth((t - 0.7f) / 0.3f));
+                                : t < 0.45f ? Mathf.Lerp(0f, deep, Smooth((t - 0.25f) / 0.2f))
+                                : t < 0.7f ? deep
+                                : Mathf.Lerp(deep, -0.12f, Smooth((t - 0.7f) / 0.3f));
                     float slide = p.Slide * (t < 0.45f ? -0.5f : t < 0.7f ? Mathf.Lerp(-0.5f, 0.5f, (t - 0.45f) / 0.25f) : 0.5f);
                     Vector3 surface = contact + Vector3.right * slide;
                     Vector3 at = surface - p.Dir * depth;
@@ -440,7 +464,8 @@ namespace AvatarBridge.Regression
                     Right[toucher] = new Vector4(wrist.x, wrist.y, wrist.z, p.Gesture);
                     Publish(2);
 
-                    if (f == 41) Print(printMat, printRt, printRead, p.Centre, 0.09f, p.Dir, Path.Combine(printDir, $"print_{pressNo}.png"), p.Label);
+                    if (f == 41)
+                        Print(printMat, printRt, printRead, p.Centre, p.Flat ? 0 : 0.09f, p.Dir, Path.Combine(printDir, $"print_{pressNo}.png"), p.Label);
                     DrawHand(pool, HandShape(toucher, Right[toucher], 1, p.Dir), ghost);
                     Vector3 shoulder = Shoulder(toucher, wrist), along = wrist - shoulder;
                     arm.transform.SetPositionAndRotation((shoulder + wrist) * 0.5f, Quaternion.FromToRotation(Vector3.up, along));
@@ -462,8 +487,8 @@ namespace AvatarBridge.Regression
             Log($"film: {frame} frames in {dir}");
         }
 
-        // The dent's depth over a 20 cm patch of the ball round a contact, straight from the shader,
-        // seen from outside: what the ghost hand hides in the film. Brightest is 25 mm.
+        // The dent's depth over a 20 cm patch round a contact, straight from the shader, seen from
+        // outside: what the ghost hand hides in the film. Brightest is 25 mm. Radius 0: a plate.
         static void Print(Material mat, RenderTexture rt, Texture2D read, Vector3 centre, float radius, Vector3 dir, string path, string label)
         {
             Vector3 t1 = Vector3.Cross(Vector3.up, dir);
@@ -485,12 +510,13 @@ namespace AvatarBridge.Regression
             RenderTexture.active = null;
             var px = read.GetPixels();
             var shade = new Color[px.Length];
-            float max = 0;
+            float max = 0, facing = 1;
             int dented = 0;
             for (int k = 0; k < px.Length; k++)
             {
                 float d = px[k].r;
                 max = Mathf.Max(max, d);
+                if (d > 1e-5f) facing = Mathf.Min(facing, px[k].g);
                 if (d > 0.002f) dented++;
                 float g = Mathf.Clamp01(d / 0.025f);
                 shade[k] = new Color(g, g * 0.8f, g * 0.55f);
@@ -500,10 +526,42 @@ namespace AvatarBridge.Regression
             File.WriteAllBytes(path, img.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(img);
             float cell = 20f / 256;   // cm a pixel
-            Log($"print {label}: deepest {max * 1000:0.0} mm, {dented * cell * cell:0.0} cm2 over 2 mm");
+            // Facing: the least the bent normal still points the old way; below 0 it faces into the skin.
+            Log($"print {label}: deepest {max * 1000:0.0} mm, {dented * cell * cell:0.0} cm2 over 2 mm, facing {facing:0.00}");
         }
 
         static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }
+
+        // A 30 cm square of skin facing `normal`, 150 cells a side.
+        static void Plate(string name, Vector3 at, Vector3 normal, Material mat)
+        {
+            const int n = 150;
+            const float size = 0.3f;
+            var rot = Quaternion.FromToRotation(Vector3.forward, normal);
+            var v = new Vector3[(n + 1) * (n + 1)];
+            var nm = new Vector3[v.Length];
+            for (int y = 0; y <= n; y++)
+                for (int x = 0; x <= n; x++)
+                {
+                    v[y * (n + 1) + x] = rot * new Vector3((x / (float) n - 0.5f) * size, (y / (float) n - 0.5f) * size, 0);
+                    nm[y * (n + 1) + x] = normal;
+                }
+            var tri = new int[n * n * 6];
+            for (int y = 0, k = 0; y < n; y++)
+                for (int x = 0; x < n; x++, k += 6)
+                {
+                    int i = y * (n + 1) + x;
+                    // Wound so the front faces `normal`.
+                    tri[k] = i; tri[k + 1] = i + 1; tri[k + 2] = i + n + 1;
+                    tri[k + 3] = i + 1; tri[k + 4] = i + n + 2; tri[k + 5] = i + n + 1;
+                }
+            var mesh = new Mesh { vertices = v, normals = nm, triangles = tri };
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.position = at;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
 
         static void Ball(string name, Vector3 at, float radius, int subdivisions, Material mat)
         {
