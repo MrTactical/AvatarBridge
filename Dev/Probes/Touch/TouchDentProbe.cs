@@ -11,8 +11,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -153,20 +155,85 @@ namespace AvatarBridge.Regression
 
         // ---- film -----------------------------------------------------------------
 
+        // The measured hand the shader includes, read from its text so the ghost can never disagree.
+        static Vector3[] Joint, FingerR;
+        static Vector2 Palm, ShoulderAt;
+        static void LoadTemplate()
+        {
+            if (Joint != null) return;
+            string text = File.ReadAllText(Path.Combine(Application.dataPath, "AvatarBridge/Editor/Touch/touch_hand_template.cginc"));
+            var v = new List<float[]>();
+            foreach (Match m in Regex.Matches(text, @"float[23]\(([^)]*)\)"))
+                v.Add(Array.ConvertAll(m.Groups[1].Value.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture)));
+            Vector3 V3(float[] x) => new Vector3(x[0], x[1], x[2]);
+            Joint = v.GetRange(0, 160).ConvertAll(V3).ToArray();
+            FingerR = v.GetRange(160, 5).ConvertAll(V3).ToArray();
+            Palm = new Vector2(v[165][0], v[165][1]);
+            ShoulderAt = new Vector2(v[166][0], v[166][1]);
+        }
+
+        static float Height(int i) => Root[i].w > 0.05f ? Mathf.Clamp(Root[i].w, 0.23f, 9.3f) : 1.55f;
+
         // The shader's shoulder guess (touch_dent.cginc, TouchHand), so a wrist can be placed for
         // a press: the hand points from here through the wrist.
         static Vector3 Shoulder(int i, Vector3 wrist)
         {
+            LoadTemplate();
+            float h = Height(i);
             Vector3 chest = Chest[i], up = ((Vector3) Head[i] - chest).normalized;
             Vector3 outward = wrist - chest, lateral = outward - up * Vector3.Dot(outward, up);
-            return chest + up * 0.12f + (lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero) * 0.16f;
+            return chest + up * (ShoulderAt.x * h) + (lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero) * (ShoulderAt.y * h);
         }
 
-        // Where the wrist goes for a point `reach` metres along the hand to sit at `at`.
-        static Vector3 WristFor(int i, Vector3 at, float reach)
+        // The shader's hand frame (touch_dent.cginc, TouchHand): it points from the guessed shoulder
+        // through the wrist; its palm faces the skin when laid along it, else a relaxed arm's way.
+        static void Frame(int i, Vector3 w, Vector3 skin, int side, out Vector3 a, out Vector3 thumb, out Vector3 pd)
         {
-            Vector3 w = at - Vector3.forward * reach;
-            for (int k = 0; k < 8; k++) w = at - (w - Shoulder(i, w)).normalized * reach;
+            LoadTemplate();
+            float h = Height(i);
+            Vector3 chest = Chest[i], up = (Vector3) Head[i] - chest;
+            up = up.sqrMagnitude > 1e-6f ? up.normalized : Vector3.up;
+            Vector3 outward = w - chest, lateral = outward - up * Vector3.Dot(outward, up);
+            Vector3 outDir = lateral.magnitude > 1e-4f ? lateral.normalized : Vector3.zero;
+            a = w - (chest + up * (ShoulderAt.x * h) + outDir * (ShoulderAt.y * h));
+            a = a.sqrMagnitude > 1e-8f ? a.normalized : -up;
+            Vector3 rest = -up - outDir, pdRest = rest - a * Vector3.Dot(rest, a);
+            pdRest = pdRest.sqrMagnitude > 1e-6f ? pdRest.normalized : Vector3.Cross(a, Mathf.Abs(a.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            pd = -skin - a * Vector3.Dot(-skin, a);
+            float lay = Smooth((pd.magnitude - 0.5f) / 0.35f);
+            pd = Vector3.Lerp(pdRest, pd.sqrMagnitude > 1e-6f ? pd.normalized : pdRest, lay);
+            pd = pd.sqrMagnitude > 1e-6f ? pd.normalized : pdRest;
+            Vector3 b = Vector3.Cross(a, pd);
+            thumb = side == 1 ? -b : b;
+        }
+
+        // The template point that meets the skin first when a gesture pushes straight in: the joint
+        // furthest along the hand, a fingertip as it is, a knuckle plus its skin.
+        static Vector3 Lead(float gesture)
+        {
+            LoadTemplate();
+            int row = gesture > -0.5f && gesture < 1.5f ? (gesture < 0.5f ? 1 : 2) : Mathf.Clamp(Mathf.RoundToInt(gesture) + 1, 0, 7);
+            Vector3 lead = Vector3.zero;
+            for (int k = 0; k < 20; k++)
+            {
+                Vector3 j = Joint[row * 20 + k];
+                if (k % 4 != 3) j.x += FingerR[k / 4].y;
+                if (j.x > lead.x) lead = j;
+            }
+            return lead;
+        }
+
+        // Where the right wrist goes for template point `lead` to sit at `at`, in the frame the
+        // shader builds against skin facing `skin`.
+        static Vector3 WristFor(int i, Vector3 at, Vector3 lead, Vector3 skin)
+        {
+            float h = Height(i);
+            Vector3 w = at - Vector3.forward * (lead.x * h);
+            for (int k = 0; k < 12; k++)
+            {
+                Frame(i, w, skin, 1, out var a, out var thumb, out var pd);
+                w = at - (a * lead.x + thumb * lead.y + pd * lead.z) * h;
+            }
             return w;
         }
 
@@ -175,57 +242,43 @@ namespace AvatarBridge.Regression
             public string Label;
             public float Gesture;
             public Vector3 Centre, Dir;     // the ball pressed, and where on it (from its centre)
-            public float Reach;             // wrist to the hand's leading surface
+            public Vector3 Lead;            // the template point that meets the skin
             public float Slide;             // metres moved sideways while held
         }
 
-        // The guessed hand as capsules, mirroring TouchHand in touch_dent.cginc with the palm toward
+        // The guessed hand as capsules, mirroring TouchHand in touch_dent.cginc against skin facing
         // `skin` (the shader takes each vertex's own facing; near the contact they agree).
         struct Capsule { public Vector3 A, B; public float R; }
 
         static List<Capsule> HandShape(int i, Vector4 hand, int side, Vector3 skin)
         {
+            LoadTemplate();
             var caps = new List<Capsule>();
-            float s = Root[i].w > 0.05f ? Mathf.Clamp(Root[i].w / 1.55f, 0.15f, 6f) : 1f;
+            float h = Height(i);
             Vector3 w = hand;
-            Vector3 a = (w - Shoulder(i, w)).normalized;
-            Vector3 pd = -skin - a * Vector3.Dot(-skin, a);
-            pd = pd.sqrMagnitude > 1e-6f ? pd.normalized : Vector3.Cross(a, Mathf.Abs(a.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-            Vector3 b = Vector3.Cross(a, pd), thumb = side == 1 ? -b : b;
+            Frame(i, w, skin, side, out var a, out var thumb, out var pd);
+            Vector3 World(Vector3 j) => w + (a * j.x + thumb * j.y + pd * j.z) * h;
             float g = hand.w;
-            int named = Mathf.RoundToInt(g);
-            float curl = g < -0.5f ? 0 : g <= 1.5f ? Mathf.Lerp(0.25f, 1f, Mathf.Clamp01(g)) : 1f;
-            var outFinger = named == 3 || named == 4 ? new Vector4(1, 0, 0, 0) : named == 5 ? new Vector4(1, 1, 0, 0)
-                : named == 6 ? new Vector4(1, 0, 0, 1) : Vector4.zero;
-            float thumbOut = named == 2 || named == 3 ? 1 : 1 - curl;
+            bool squeeze = g > -0.5f && g < 1.5f;
+            int g0 = squeeze ? 1 : Mathf.Clamp(Mathf.RoundToInt(g) + 1, 0, 7), g1 = squeeze ? 2 : g0;
+            float t = squeeze ? Mathf.Clamp01(g) : 0;
             void Add(Vector3 p0, Vector3 p1, float r) => caps.Add(new Capsule { A = p0, B = p1, R = r });
 
-            Vector3 knuckles = w + a * (0.095f * s);
-            Vector3 palmA = w + a * (0.025f * s), palmB = knuckles - a * (0.008f * s);
-            Add(palmA + thumb * (0.016f * s), palmB + thumb * (0.016f * s), 0.019f * s);
-            Add(palmA - thumb * (0.016f * s), palmB - thumb * (0.016f * s), 0.019f * s);
-            float fistR = 0.021f * s * curl;
-            if (fistR > 0.004f * s)
+            Vector3 index = World(Joint[g0 * 20 + 4]), little = World(Joint[g0 * 20 + 16]);
+            float palmR = Palm.y * h;
+            Vector3 lift = pd * (Palm.x * h), heel = w + a * palmR + lift;
+            Add(heel + (index - w) * 0.4f, index + lift, palmR);
+            Add(heel + (little - w) * 0.4f, little + lift, palmR);
+            for (int f = 0; f < 5; f++)
             {
-                Vector3 front = knuckles + a * (0.012f * s) + pd * (0.01f * s * curl);
-                Add(front + thumb * (0.026f * s), front - thumb * (0.026f * s), fistR);
-            }
-            float fingerR = 0.0085f * s;
-            var length = new Vector4(0.075f, 0.085f, 0.080f, 0.065f) * s;
-            var offset = new Vector4(0.027f, 0.009f, -0.009f, -0.027f) * s;
-            var back = new Vector4(0, 0, 0.003f, 0.010f) * s;
-            for (int f = 0; f < 4; f++)
-            {
-                float len = length[f] * Mathf.Max(outFinger[f], 1 - curl);
-                if (len < fingerR) continue;
-                Vector3 baseAt = knuckles + thumb * offset[f] - a * back[f];
-                Add(baseAt, baseAt + a * (len - fingerR), fingerR);
-            }
-            float thumbLen = 0.06f * s * thumbOut;
-            if (thumbLen > fingerR)
-            {
-                Vector3 tb = w + a * (0.03f * s) + thumb * (0.03f * s);
-                Add(tb, tb + (a * 0.6f + thumb * 0.8f).normalized * thumbLen, 0.0095f * s);
+                Vector3 r = FingerR[f] * h;
+                int k0 = g0 * 20 + f * 4, k1 = g1 * 20 + f * 4;
+                Vector3 J(int k) => World(Vector3.Lerp(Joint[k0 + k], Joint[k1 + k], t));
+                Vector3 j0 = J(0), j1 = J(1), j2 = J(2), j3 = J(3), tipDir = j3 - j2;
+                j3 -= tipDir * (r.z / Mathf.Max(tipDir.magnitude, r.z * 1.5f));
+                Add(j0, j1, r.x);
+                Add(j1, j2, r.y);
+                Add(j2, j3, r.z);
             }
             return caps;
         }
@@ -338,22 +391,33 @@ namespace AvatarBridge.Regression
             const int toucher = 1;
 
             Vector3 front = new Vector3(-0.1f, 0.05f, -1f).normalized, top = new Vector3(0, 1f, -0.35f).normalized;
+            // A laid hand meets the skin with its palm, a little short of the knuckles.
+            LoadTemplate();
+            var laid = new Vector3(0.035f, 0, Palm.x + Palm.y);
             var presses = new List<Press>
             {
-                new Press { Label = "point: one fingertip", Gesture = 4, Centre = dense, Dir = front, Reach = 0.17f },
-                new Press { Label = "open hand, laid on top", Gesture = -1, Centre = dense, Dir = top, Reach = 0.06f },
-                new Press { Label = "fist", Gesture = 1, Centre = dense, Dir = front, Reach = 0.13f },
-                new Press { Label = "victory: two fingers", Gesture = 5, Centre = dense, Dir = front, Reach = 0.18f },
-                new Press { Label = "gun: index and thumb", Gesture = 3, Centre = dense, Dir = front, Reach = 0.17f },
-                new Press { Label = "relaxed hand, stroked across the top", Gesture = 0, Centre = dense, Dir = top, Reach = 0.06f, Slide = 0.08f },
-                new Press { Label = "open hand on 642 vertices", Gesture = -1, Centre = sparse, Dir = top, Reach = 0.06f },
+                new Press { Label = "point: one fingertip", Gesture = 4, Centre = dense, Dir = front, Lead = Lead(4) },
+                new Press { Label = "open hand, laid on top", Gesture = -1, Centre = dense, Dir = top, Lead = laid },
+                new Press { Label = "fist", Gesture = 1, Centre = dense, Dir = front, Lead = Lead(1) },
+                new Press { Label = "victory: two fingers", Gesture = 5, Centre = dense, Dir = front, Lead = Lead(5) },
+                new Press { Label = "gun: index and thumb", Gesture = 3, Centre = dense, Dir = front, Lead = Lead(3) },
+                new Press { Label = "relaxed hand, stroked across the top", Gesture = 0, Centre = dense, Dir = top, Lead = laid, Slide = 0.08f },
+                new Press { Label = "open hand on 642 vertices", Gesture = -1, Centre = sparse, Dir = top, Lead = laid },
             };
+
+            var printMat = new Material(Shader.Find("Hidden/TouchDentPerf"));
+            var printRt = new RenderTexture(256, 256, 0, RenderTextureFormat.ARGBFloat);
+            var printRead = new Texture2D(256, 256, TextureFormat.RGBAFloat, false);
+            string printDir = Path.Combine(Path.GetDirectoryName(dir), "prints");
+            Directory.CreateDirectory(printDir);
+            int pressNo = 0;
 
             const int perPress = 75;
             int frame = 0;
             var labels = new StringBuilder();
             foreach (var p in presses)
             {
+                pressNo++;
                 labels.AppendLine($"{frame}\t{frame + perPress - 1}\t{p.Label}");
                 Stand(toucher, p.Centre + new Vector3(0.05f, -1.25f, -0.62f));
                 Vector3 contact = p.Centre + p.Dir * 0.09f;
@@ -372,11 +436,11 @@ namespace AvatarBridge.Regression
                     float slide = p.Slide * (t < 0.45f ? -0.5f : t < 0.7f ? Mathf.Lerp(-0.5f, 0.5f, (t - 0.45f) / 0.25f) : 0.5f);
                     Vector3 surface = contact + Vector3.right * slide;
                     Vector3 at = surface - p.Dir * depth;
-                    // A laid hand rests on its palm, which sits a palm's thickness above the press.
-                    Vector3 wrist = p.Reach < 0.1f ? WristFor(toucher, at + p.Dir * 0.019f, p.Reach) : WristFor(toucher, at, p.Reach);
+                    Vector3 wrist = WristFor(toucher, at, p.Lead, p.Dir);
                     Right[toucher] = new Vector4(wrist.x, wrist.y, wrist.z, p.Gesture);
                     Publish(2);
 
+                    if (f == 41) Print(printMat, printRt, printRead, p.Centre, 0.09f, p.Dir, Path.Combine(printDir, $"print_{pressNo}.png"), p.Label);
                     DrawHand(pool, HandShape(toucher, Right[toucher], 1, p.Dir), ghost);
                     Vector3 shoulder = Shoulder(toucher, wrist), along = wrist - shoulder;
                     arm.transform.SetPositionAndRotation((shoulder + wrist) * 0.5f, Quaternion.FromToRotation(Vector3.up, along));
@@ -393,8 +457,50 @@ namespace AvatarBridge.Regression
             side.targetTexture = null;
             quarter.targetTexture = null;
             rt.Release();
+            printRt.Release();
             File.WriteAllText(Path.Combine(dir, "labels.tsv"), labels.ToString());
             Log($"film: {frame} frames in {dir}");
+        }
+
+        // The dent's depth over a 20 cm patch of the ball round a contact, straight from the shader,
+        // seen from outside: what the ghost hand hides in the film. Brightest is 25 mm.
+        static void Print(Material mat, RenderTexture rt, Texture2D read, Vector3 centre, float radius, Vector3 dir, string path, string label)
+        {
+            Vector3 t1 = Vector3.Cross(Vector3.up, dir);
+            t1 = (t1.sqrMagnitude > 1e-4f ? t1 : Vector3.Cross(Vector3.forward, dir)).normalized;
+            Vector3 t2 = Vector3.Cross(dir, t1);
+            mat.SetVector("_PrintCentre", new Vector4(centre.x, centre.y, centre.z, radius));
+            mat.SetVector("_PrintDir", dir);
+            mat.SetVector("_PrintT1", t1);
+            mat.SetVector("_PrintT2", t2);
+            var cb = new CommandBuffer();
+            cb.SetRenderTarget(rt);
+            cb.ClearRenderTarget(false, true, Color.clear);
+            cb.DrawProcedural(Matrix4x4.identity, mat, 2, MeshTopology.Points, 256 * 256);
+            Graphics.ExecuteCommandBuffer(cb);
+            cb.Release();
+            RenderTexture.active = rt;
+            read.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
+            read.Apply();
+            RenderTexture.active = null;
+            var px = read.GetPixels();
+            var shade = new Color[px.Length];
+            float max = 0;
+            int dented = 0;
+            for (int k = 0; k < px.Length; k++)
+            {
+                float d = px[k].r;
+                max = Mathf.Max(max, d);
+                if (d > 0.002f) dented++;
+                float g = Mathf.Clamp01(d / 0.025f);
+                shade[k] = new Color(g, g * 0.8f, g * 0.55f);
+            }
+            var img = new Texture2D(256, 256, TextureFormat.RGB24, false);
+            img.SetPixels(shade);
+            File.WriteAllBytes(path, img.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(img);
+            float cell = 20f / 256;   // cm a pixel
+            Log($"print {label}: deepest {max * 1000:0.0} mm, {dented * cell * cell:0.0} cm2 over 2 mm");
         }
 
         static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }

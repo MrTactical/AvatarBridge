@@ -4,8 +4,9 @@
 // Every player's hands come from ChilloutVR's player arrays: the hand bone's position, and in w
 // the gesture the player is making (synced like GestureLeft). The arrays carry no fingers and no
 // hand rotation, so the hand is guessed: it points from an estimated shoulder through the wrist,
-// its palm faces the skin it touches, and the gesture says which fingers are out. A point leaves
-// one fingertip, an open hand a palm and four fingers, a fist its knuckles.
+// its palm faces the skin it touches, and the gesture picks the finger joints. The joints, the
+// shoulder and the skin thickness are medians measured from real avatar rigs in each gesture
+// (touch_hand_template.cginc), in eye heights, so every player's hand is scaled to their avatar.
 //
 // Cost: one short loop over players keeps the first TOUCH_HANDS hands within reach of the vertex;
 // the hand shapes are then tested unrolled. Shader Filtering cuts a [loop] by its instruction
@@ -30,27 +31,46 @@ float4 CVRGlobalParams1;   // y: how many players the arrays hold
 #endif
 CBUFFER_END
 
-// Root w is the player's viewpoint height; 1.55 m is an adult's.
+#include "touch_hand_template.cginc"
+
+// Root w is the player's viewpoint height, the unit the hand template is measured in.
 float TouchScale(float4 root)
 {
-    return root.w > 0.05 ? clamp(root.w / 1.55, 0.15, 6.0) : 1.0;
+    return root.w > 0.05 ? clamp(root.w, 0.23, 9.3) : 1.55;
 }
 
-// How far vertex p moves inward along -n to leave capsule a-b of radius r, plus a soft rim out to
-// 1.6 r whose slope fades to zero, so the dent has no crease at its edge. q: the axis point used.
+// How deep the skin at p goes for a ball of radius r round c, along the inward ray d. A ray through
+// the ball goes to its far side; one passing beside it goes to c's depth, fading out by m, so the
+// skin drapes over the ball with no crease at the dent's edge.
+float TouchBallPush(float3 p, float3 d, float3 c, float r, float m)
+{
+    float3 o = c - p;
+    float t = dot(o, d);
+    float side2 = max(dot(o, o) - t * t, 0);
+    if (side2 < r * r) return t + sqrt(r * r - side2);
+    float x = saturate((sqrt(side2) - r) / m);
+    return max(t, 0) * (1 - x) * (1 - x);
+}
+
+// How far vertex p moves inward along -n for capsule a-b of radius r: the deepest of three balls on
+// its axis, the point nearest the inward ray and both ends. The ends matter for a finger pushed
+// straight in, where the tip is deepest. Shapes already under the skin count, or a finger pressed
+// in deeper than its own thickness would leave no mark, but only close to p: a shape the inward
+// ray finds deep inside, on a curved part or past a thin one, is not this vertex's to wrap.
+// q: the axis point used.
 float TouchCapsulePush(float3 p, float3 n, float3 a, float3 b, float r, out float3 q)
 {
-    float3 ab = b - a;
-    float u = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-9));
-    q = a + ab * u;
-    float3 o = p - q;
-    float d2 = dot(o, o);
-    float along = dot(o, -n);
-    float hard = d2 < r * r ? sqrt(max(along * along - d2 + r * r, 0)) - along : 0;
-    float soft2 = 2.56 * r * r;
-    float rim = max(soft2 - d2, 0);
-    float soft = 0.2 * rim * rim / (soft2 * r);
-    return max(hard, soft);
+    float3 d = -n, ba = b - a, w0 = p - a;
+    float baba = max(dot(ba, ba), 1e-9);
+    q = p;
+    float gap = length(w0 - ba * saturate(dot(w0, ba) / baba)) - r;
+    if (gap >= 1.5 * r) return 0;
+    float along = dot(d, ba), k2 = baba - along * along;
+    float u = k2 > 1e-6 * baba ? saturate((dot(ba, w0) - along * dot(d, w0)) / k2) : (along > 0 ? 1 : 0);
+    q = a + ba * u;
+    float m = 0.6 * r;
+    float push = max(TouchBallPush(p, d, q, r, m), max(TouchBallPush(p, d, a, r, m), TouchBallPush(p, d, b, r, m)));
+    return push * (1 - smoothstep(0.5 * r, 1.5 * r, gap));
 }
 
 void TouchKeep(float push, float3 q, inout float best, inout float3 bestQ)
@@ -62,7 +82,7 @@ void TouchKeep(float push, float3 q, inout float best, inout float3 bestQ)
 void TouchHand(float3 p, float3 n, float4 hand, float4 root, float4 head, float4 chest, float side,
                inout float best, inout float3 bestQ)
 {
-    float s = TouchScale(root);
+    float h = TouchScale(root);
     float3 w = hand.xyz;
 
     float3 up = head.xyz - chest.xyz;
@@ -70,63 +90,59 @@ void TouchHand(float3 p, float3 n, float4 hand, float4 root, float4 head, float4
     float3 out_ = w - chest.xyz;
     float3 lateral = out_ - up * dot(out_, up);
     float latLen = length(lateral);
-    float3 shoulder = chest.xyz + up * (0.12 * s) + (latLen > 1e-4 ? lateral / latLen : 0) * (0.16 * s);
+    float3 shoulder = chest.xyz + up * (TouchShoulder.x * h) + (latLen > 1e-4 ? lateral / latLen : 0) * (TouchShoulder.y * h);
     float3 a = w - shoulder;
     a = dot(a, a) > 1e-8 ? normalize(a) : -up;
 
-    // Palm toward the skin: the skin's own facing, square to the hand.
+    // Palm facing. A hand laid along the skin puts its palm on it; a hand pushed straight in keeps a
+    // relaxed arm's facing, down and in. The skin's facing alone would turn a poking hand round its
+    // own axis from one vertex to the next, and every finger would miss.
+    float3 rest = -up - (latLen > 1e-4 ? lateral / latLen : 0);
+    float3 pdRest = rest - a * dot(rest, a);
+    pdRest = dot(pdRest, pdRest) > 1e-6 ? normalize(pdRest) : normalize(cross(a, abs(a.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
     float3 pd = -n - a * dot(-n, a);
-    pd = dot(pd, pd) > 1e-6 ? normalize(pd) : normalize(cross(a, abs(a.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
+    float lay = smoothstep(0.5, 0.85, length(pd));   // 0 pushed straight in, 1 within 30 degrees of flat
+    pd = lerp(pdRest, dot(pd, pd) > 1e-6 ? normalize(pd) : pdRest, lay);
+    pd = dot(pd, pd) > 1e-6 ? normalize(pd) : pdRest;
     float3 b = cross(a, pd);
     float3 thumb = side > 0.5 ? -b : b;
+    // Template rows to world: along the hand, toward the thumb, toward the palm.
+    float3x3 frame = float3x3(a, thumb, pd) * h;
 
-    // Gesture: -1 open, 0 to 1 relaxed to fist, 2 thumbs up, 3 gun, 4 point, 5 victory, 6 rock.
+    // Gesture: -1 open, 0 to 1 relaxed to fist (the trigger), 2 thumbs up, 3 gun, 4 point, 5 victory, 6 rock.
     float g = hand.w;
-    int named = (int) round(g);
-    float curl = g < -0.5 ? 0 : (g <= 1.5 ? lerp(0.25, 1.0, saturate(g)) : 1.0);
-    float4 outFinger = named == 3 ? float4(1, 0, 0, 0)    // index, middle, ring, pinky
-                     : named == 4 ? float4(1, 0, 0, 0)
-                     : named == 5 ? float4(1, 1, 0, 0)
-                     : named == 6 ? float4(1, 0, 0, 1) : 0;
-    float thumbOut = named == 2 || named == 3 ? 1 : 1 - curl;
+    bool squeeze = g > -0.5 && g < 1.5;
+    int g0 = squeeze ? 1 : clamp((int) round(g) + 1, 0, 7);
+    int g1 = squeeze ? 2 : g0;
+    float t = squeeze ? saturate(g) : 0;
 
     float3 q;
-    float3 knuckles = w + a * (0.095 * s);
+    float3 index = w + mul(TouchHandJoint[g0 * 20 + 4], frame);
+    float3 little = w + mul(TouchHandJoint[g0 * 20 + 16], frame);
 
-    // Palm: two capsules side by side, wrist to knuckles.
-    float palmR = 0.019 * s;
-    float3 palmA = w + a * (0.025 * s), palmB = knuckles - a * (0.008 * s);
-    TouchKeep(TouchCapsulePush(p, n, palmA + thumb * (0.016 * s), palmB + thumb * (0.016 * s), palmR, q), q, best, bestQ);
-    TouchKeep(TouchCapsulePush(p, n, palmA - thumb * (0.016 * s), palmB - thumb * (0.016 * s), palmR, q), q, best, bestQ);
+    // Palm: wrist to the index and little knuckles, as thick as the measured palm.
+    float palmR = TouchPalm.y * h;
+    float3 lift = pd * (TouchPalm.x * h);
+    float3 heel = w + a * palmR + lift;
+    TouchKeep(TouchCapsulePush(p, n, heel + (index - w) * 0.4, index + lift, palmR, q), q, best, bestQ);
+    TouchKeep(TouchCapsulePush(p, n, heel + (little - w) * 0.4, little + lift, palmR, q), q, best, bestQ);
 
-    // A closed hand's front: the folded fingers, across the knuckles.
-    float fistR = 0.021 * s * curl;
-    if (fistR > 0.004 * s)
-    {
-        float3 front = knuckles + a * (0.012 * s) + pd * (0.01 * s * curl);
-        TouchKeep(TouchCapsulePush(p, n, front + thumb * (0.026 * s), front - thumb * (0.026 * s), fistR, q), q, best, bestQ);
-    }
-
-    // Fingers: index on the thumb side. Each shortens as the hand closes, unless the gesture holds it out.
-    float fingerR = 0.0085 * s;
-    float4 length_ = float4(0.075, 0.085, 0.080, 0.065) * s;
-    float4 offset = float4(0.027, 0.009, -0.009, -0.027) * s;
-    float4 back = float4(0, 0, 0.003, 0.010) * s;
+    // Fingers, thumb to little: proximal to intermediate to distal to tip, as the gesture holds them.
     [unroll]
-    for (int f = 0; f < 4; f++)
+    for (int f = 0; f < 5; f++)
     {
-        float len = length_[f] * max(outFinger[f], 1 - curl);
-        if (len < fingerR) continue;
-        float3 base = knuckles + thumb * offset[f] - a * back[f];
-        TouchKeep(TouchCapsulePush(p, n, base, base + a * (len - fingerR), fingerR, q), q, best, bestQ);
-    }
-
-    float thumbLen = 0.06 * s * thumbOut;
-    if (thumbLen > fingerR)
-    {
-        float3 tb = w + a * (0.03 * s) + thumb * (0.03 * s);
-        float3 td = normalize(a * 0.6 + thumb * 0.8);
-        TouchKeep(TouchCapsulePush(p, n, tb, tb + td * thumbLen, 0.0095 * s, q), q, best, bestQ);
+        float3 r = TouchFingerRadius[f] * h;
+        int k0 = g0 * 20 + f * 4, k1 = g1 * 20 + f * 4;
+        float3 j0 = w + mul(lerp(TouchHandJoint[k0], TouchHandJoint[k1], t), frame);
+        float3 j1 = w + mul(lerp(TouchHandJoint[k0 + 1], TouchHandJoint[k1 + 1], t), frame);
+        float3 j2 = w + mul(lerp(TouchHandJoint[k0 + 2], TouchHandJoint[k1 + 2], t), frame);
+        float3 j3 = w + mul(lerp(TouchHandJoint[k0 + 3], TouchHandJoint[k1 + 3], t), frame);
+        // The tip point is the skin's end; the capsule's round cap must not reach past it.
+        float3 tipDir = j3 - j2;
+        j3 -= tipDir * (r.z / max(length(tipDir), r.z * 1.5));
+        TouchKeep(TouchCapsulePush(p, n, j0, j1, r.x, q), q, best, bestQ);
+        TouchKeep(TouchCapsulePush(p, n, j1, j2, r.y, q), q, best, bestQ);
+        TouchKeep(TouchCapsulePush(p, n, j2, j3, r.z, q), q, best, bestQ);
     }
 }
 
@@ -141,8 +157,8 @@ float TouchDent(inout float3 p, inout float3 n, float maxDepth)
     [loop]
     for (int i = 0; i < count && kept < TOUCH_HANDS; i++)
     {
-        float s = TouchScale(_CVR_PlayerRootPositions[i]);
-        float reach2 = 0.0784 * s * s;   // 0.28 m: wrist to fingertip, with the rim
+        float h = TouchScale(_CVR_PlayerRootPositions[i]);
+        float reach2 = 0.0324 * h * h;   // 0.18 eye heights: wrist to fingertip, with the rim
         float3 l = _CVR_PlayerLeftHandPositions[i].xyz;
         float3 r = _CVR_PlayerRightHandPositions[i].xyz;
         float3 dl = l - p, dr = r - p;
