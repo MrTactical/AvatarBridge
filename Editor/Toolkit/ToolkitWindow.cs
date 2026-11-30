@@ -110,14 +110,10 @@ namespace AvatarBridge
             _pages.Add(Check());
             _pages.Add(Survey());
             _pages.Add(Weigh());
-            _pages.Add(Tidy());
             _pages.Add(Stereo());
             _pages.Add(Face());
-            _pages.Add(Audio());
-            _pages.Add(Bounds());
-            if (ConvertPhysBones != null) _pages.Add(PhysBones());
-            if (AttachAccessories != null) _pages.Add(Accessories());
-            _pages.Add(Height());
+            _pages.Add(RuntimeFixes());
+            if (ConvertPhysBones != null || AttachAccessories != null) _pages.Add(VrchatParts());
             _pages.Add(Description());
             _pages.Add(MergeAnimators());
             _pages.Add(More());
@@ -127,8 +123,8 @@ namespace AvatarBridge
         }
 
         // Each link only where its menu exists: the public package has no
-        // YAPS, the add-on has neither the converter nor the tester, and a
-        // dead menu item does nothing but log an error.
+        // YAPS, the add-on has no converter, and a dead menu item does
+        // nothing but log an error. The tester opens from step 1.
         BridgeElements.Card More()
         {
             var card = new BridgeElements.Card("Also in this package", null, false).Remember("Toolkit.Also in this package");
@@ -148,9 +144,6 @@ namespace AvatarBridge
             else
                 Item("YAPS, a separate 18+ add-on, adds penetration to any avatar or prop.",
                     BridgeElements.ExternalLink("Get the YAPS add-on", BridgeLinks.YapsRepo));
-            if (typeof(ToolkitPanel).Assembly.GetType("AvatarBridge.CckAnimatorTester", false) != null)
-                Item("Avatar Tester plays an avatar as the game does.", BridgeElements.Btn("Open the Avatar Tester",
-                    () => EditorApplication.ExecuteMenuItem("Tools/Avatar Bridge/Avatar Tester")));
             return card;
         }
 
@@ -382,7 +375,8 @@ namespace AvatarBridge
         BridgeElements.Card Weigh() => Tool("What this avatar costs", Changes,
             BridgeElements.Hint("Weigh it measures what the game will be charged. Fix it trims what can go.",
                 "Texture memory against the surface each map covers, contacts, triangles, cloth, unused " +
-                "blendshapes and locked shaders."),
+                "blendshapes and locked shaders. Fix it also removes empty layers and parameters nothing " +
+                "reads or writes, into a copy of the controller."),
             "Weigh it", () =>
             {
                 var report = new BridgeReport();
@@ -436,29 +430,6 @@ namespace AvatarBridge
             "renderer and keeps the object, and Ctrl+Z brings it back.",
             _stripHidden, on => _stripHidden = on);
 
-        BridgeElements.Card Tidy() => Tool("Free wins", Changes,
-            BridgeElements.Hint("Removes empty layers and parameters nothing reads or writes, into a copy of the controller."),
-            "Tidy it", () =>
-            {
-                var report = new BridgeReport();
-                var ctx = Context(report);
-                if (ctx.CvrAvatar == null)
-                {
-                    report.Approximated("Free wins", "No CVRAvatar on the root", "Add one and this can read it.");
-                    return report;
-                }
-                var plan = FreeWins.Find(ctx.CvrAvatar, AvatarSurvey.Build(ctx.CvrAvatar));
-                if (!plan.Any)
-                {
-                    FreeWins.Fill(report, plan, 0, 0, null);
-                    return report;
-                }
-                FreeWins.Apply(ctx.CvrAvatar, plan,
-                    AssetDatabase.GenerateUniqueAssetPath(WriteFolder(report) + "/" + CvrSetup.SafeFolderName(_target.name) + " tidied.controller"),
-                    report);
-                return report;
-            }, "Nothing on it is provably inert. That is the good outcome.", needsAvatar: true);
-
         BridgeElements.Card Stereo() => Tool("Stereo shaders", Changes,
             BridgeElements.Hint("A shader without stereo support draws into one eye in VR. This patches copies that have it.",
                 "The materials are pointed at the copies. Materials an animation swaps in are left alone."),
@@ -485,116 +456,81 @@ namespace AvatarBridge
             "Wire face", () => CvrSetup.WireFace(_target, new BridgeSettings()),
             "Nothing found to wire.", needsAvatar: true);
 
-        BridgeElements.Card Audio() => Tool("Audio limits", Changes,
-            BridgeElements.Hint("Clamps every audio source to safe spatial settings; a zero minimum distance can mute the game."),
-            "Clamp audio sources", () =>
+        BridgeElements.Card RuntimeFixes() => Tool("Runtime fixes", Changes,
+            BridgeElements.Hint("Clamps audio sources to safe spatial settings and fits skinned mesh bounds to the avatar.",
+                "A zero minimum distance can mute the whole game, and a box too small makes a mesh vanish at the " +
+                "screen's edge. Sources the avatar tags Long Range Audio keep their 2D and their reach. Ctrl+Z undoes it."),
+            "Fix audio and bounds", () =>
             {
                 var report = new BridgeReport();
-                Undo.RegisterFullObjectHierarchyUndo(_target, "Clamp audio");
-                AvatarHygiene.SanitizeAudioSources(Context(report));
+                Undo.RegisterFullObjectHierarchyUndo(_target, "Fix audio and bounds");
+                var ctx = Context(report);
+                AvatarHygiene.SanitizeAudioSources(ctx);
+                AvatarHygiene.NormalizeSkinnedBounds(ctx);
                 return report;
-            }, "No audio source needed clamping.");
+            }, "Audio and bounds were already right.");
 
-        BridgeElements.Card Bounds() => Tool("Mesh bounds", Changes,
-            BridgeElements.Hint("Fits every skinned mesh's bounds to the avatar, so meshes stop vanishing at the screen's edge."),
-            "Fix mesh bounds", () =>
-            {
-                var report = new BridgeReport();
-                Undo.RegisterFullObjectHierarchyUndo(_target, "Fix mesh bounds");
-                AvatarHygiene.NormalizeSkinnedBounds(Context(report));
-                return report;
-            }, "Bounds were already right.");
-
-        // The Convert tab's Physics options, read when pressed: the hint is only as fresh as the card.
-        BridgeElements.Card PhysBones()
+        // Two jobs, one question: the VRChat parts still on an avatar already on ChilloutVR.
+        // Each half only where the converter handed its pass in.
+        BridgeElements.Card VrchatParts()
         {
-            var target = SavedSettings().physicsTarget;
-            return Tool("PhysBones to cloth", Changes,
-                BridgeElements.Hint(target == PhysicsTarget.None
-                        ? "Physics is set to None in the Convert tab, so this converts nothing until it is set again."
-                        : $"Converts the PhysBones still on it to {(target == PhysicsTarget.DynamicBone ? "DynamicBone" : "MagicaCloth2")}, in place, with the Convert tab's Physics options.",
-                    "For an avatar already on ChilloutVR. Animations that switch its PhysBones are rewired in a copy " +
-                    "of its controller, never its own. A VRChat avatar is converted in the Convert tab instead. Ctrl+Z undoes it."),
-                "Convert PhysBones", () => ConvertPhysBones(_target, SavedSettings(), WriteFolder),
-                "No PhysBones on it.");
-        }
-
-        BridgeElements.Card Accessories()
-        {
-            var card = Tool("VRChat accessories", Changes,
-                BridgeElements.Hint("Converts VRChat accessories dropped onto this avatar, in place, with the Convert tab's options except Resize oversized textures.",
-                    "Drop them where you would on a VRChat avatar: on the root, or on a bone for one with no Armature Link. " +
-                    "Each converts on a copy of the avatar, and only what the conversion made for it comes back: its objects, " +
-                    "its cloth, its links to the avatar's bones, and its toggles and menu entries, in a copy of the avatar's " +
-                    "controller wired in its place. Ctrl+Z undoes it."),
-                "Convert accessories", () => AttachAccessories(_target, SavedSettings(), WriteFolder),
-                "No VRChat accessories on it.", needsAvatar: true);
-            // Always there, so they work right after a first convert. AvatarFolder, not WriteFolder:
-            // looking must not make the folder.
-            if (DetachAccessories == null || ReattachAccessories == null) return card;
-            var rows = new VisualElement();
-            Button Act(string label, ButtonKind look, System.Func<BridgeReport> act)
+            var card = new BridgeElements.Card("VRChat parts on this avatar", Changes, true).Remember("Toolkit.VRChat parts on this avatar");
+            // Each press shows its rows under its own buttons.
+            void Part(VisualElement hint, VisualElement rows, params Button[] buttons)
             {
-                var b = BridgeElements.Btn(label, () => { if (_target != null) Show(card, rows, act(), "No accessories were converted for this avatar yet."); }, kind: look);
-                _gated.Add((b, true));
+                card.Body.Add(hint);
+                card.Body.Add(BridgeElements.ButtonRow(buttons));
+                card.Body.Add(rows);
+            }
+            Button Act(string label, ButtonKind look, VisualElement rows, System.Func<BridgeReport> act, bool needsAvatar, string whenEmpty)
+            {
+                var b = BridgeElements.Btn(label, () => { if (_target != null) Show(card, rows, act(), whenEmpty); }, kind: look);
+                _gated.Add((b, needsAvatar));
                 return b;
             }
-            card.Body.Add(BridgeElements.Hint("The last accessories converted here are remembered.",
-                "Re-attach drops the same prefabs where they were and converts them again, for example after the avatar is reconverted; any still there unconverted convert where they are. " +
-                "Detach takes off the newest press still on, its objects and menu entries, and wires the controller from before it back in place of the copy. Ctrl+Z undoes either."));
-            card.Body.Add(BridgeElements.ButtonRow(
-                Act("Re-attach", ButtonKind.Strong, () => ReattachAccessories(_target, SavedSettings(), WriteFolder, AvatarFolder())),
-                Act("Detach", ButtonKind.Secondary, () => DetachAccessories(_target, AvatarFolder()))));
-            card.Body.Add(rows);
+
+            if (ConvertPhysBones != null)
+            {
+                // The Convert tab's Physics options, read when pressed: the hint is only as fresh as the card.
+                var target = SavedSettings().physicsTarget;
+                var rows = new VisualElement();
+                Part(BridgeElements.Hint(target == PhysicsTarget.None
+                        ? "Physics is set to None in the Convert tab, so Convert PhysBones converts nothing until it is set again."
+                        : $"Convert PhysBones turns the PhysBones still on it into {(target == PhysicsTarget.DynamicBone ? "DynamicBone" : "MagicaCloth2")}, in place, with the Convert tab's Physics options.",
+                        "Animations that switch its PhysBones are rewired in a copy of its controller, never its own. " +
+                        "A VRChat avatar is converted in the Convert tab instead. Ctrl+Z undoes it."),
+                    rows,
+                    Act("Convert PhysBones", ButtonKind.Strong, rows, () => ConvertPhysBones(_target, SavedSettings(), WriteFolder),
+                        false, "No PhysBones on it."));
+            }
+
+            if (AttachAccessories != null)
+            {
+                var rows = new VisualElement();
+                Part(BridgeElements.Hint("Convert accessories converts VRChat accessories dropped onto this avatar, in place, with the Convert tab's options except Resize oversized textures.",
+                        "Drop them where you would on a VRChat avatar: on the root, or on a bone for one with no Armature Link. " +
+                        "Each converts on a copy of the avatar, and only what the conversion made for it comes back: its objects, " +
+                        "its cloth, its links to the avatar's bones, and its toggles and menu entries, in a copy of the avatar's " +
+                        "controller wired in its place. Ctrl+Z undoes it."),
+                    rows,
+                    Act("Convert accessories", ButtonKind.Strong, rows, () => AttachAccessories(_target, SavedSettings(), WriteFolder),
+                        true, "No VRChat accessories on it."));
+                // Always there, so they work right after a first convert. AvatarFolder, not WriteFolder:
+                // looking must not make the folder.
+                if (DetachAccessories != null && ReattachAccessories != null)
+                {
+                    const string none = "No accessories were converted for this avatar yet.";
+                    var again = new VisualElement();
+                    Part(BridgeElements.Hint("The last accessories converted here are remembered.",
+                            "Re-attach drops the same prefabs where they were and converts them again, for example after the avatar is reconverted; any still there unconverted convert where they are. " +
+                            "Detach takes off the newest press still on, its objects and menu entries, and wires the controller from before it back in place of the copy. Ctrl+Z undoes either."),
+                        again,
+                        Act("Re-attach", ButtonKind.Strong, again, () => ReattachAccessories(_target, SavedSettings(), WriteFolder, AvatarFolder()), true, none),
+                        Act("Detach", ButtonKind.Secondary, again, () => DetachAccessories(_target, AvatarFolder()), true, none));
+                }
+            }
             return card;
         }
-
-        BridgeElements.Card Height() => Tool("Height slider", Changes,
-            BridgeElements.Hint("Adds a Height slider, 0.25x to 4x, to the menu. Edits the avatar's controller asset."),
-            "Add height slider", () =>
-            {
-                // Refusals are warnings, as on every other card: nothing broke, it declined.
-                var report = new BridgeReport();
-                var ctx = Context(report);
-                if (ctx.MergedController == null) { report.Warning("Scaler", "No animator controller on the root"); return report; }
-                if (ctx.CvrAvatar == null) { report.Warning("Scaler", "No CVRAvatar on the root"); return report; }
-                var controller = ctx.MergedController;
-                // A never-built avatar's overrides usually wrap the CCK's stock
-                // controller, shared by every avatar in the project and replaced
-                // by the next CCK update. Reading it is fine; writing is not.
-                if (CvrSetup.SharedController(controller))
-                {
-                    report.Warning("Scaler", "This avatar runs the CCK's own controller",
-                        "Layers added there would reach every avatar in the project, and a CCK update would erase " +
-                        "them. Give the avatar its own controller first (the CVRAvatar's Advanced Avatar Settings " +
-                        "create one), then press again.");
-                    return report;
-                }
-                if (controller.layers.Any(l => l.name == "Size" || l.name.StartsWith("Size ", System.StringComparison.Ordinal)))
-                {
-                    report.Approximated("Scaler", "Height slider already there",
-                        "The controller already carries a Size layer. Nothing was added twice.");
-                    return report;
-                }
-                Undo.RegisterFullObjectHierarchyUndo(_target, "Height slider");
-                // The controller asset is not in the hierarchy record; without this Ctrl+Z left
-                // Size layers the check above then refused to add again.
-                Undo.RegisterCompleteObjectUndo(controller, "Height slider");
-                ctx.Settings.addAvatarScaler = true;
-                int before = controller.layers.Length;
-                AvatarScalerInjector.Inject(controller, ctx);
-                // Inject builds its layers in memory. On a persistent
-                // controller they must be embedded or they serialize empty.
-                var layers = controller.layers;
-                for (int i = before; i < layers.Length; i++)
-                {
-                    AnimatorAssetSaver.EmbedLayer(layers[i], controller);
-                }
-                EditorUtility.SetDirty(ctx.MergedController);
-                EditorUtility.SetDirty(ctx.CvrAvatar);
-                AssetDatabase.SaveAssets();
-                return report;
-            }, "Nothing added.", needsAvatar: true);
 
         // Not gated: the description reads a CVRAvatar when there is one and does without.
         BridgeElements.Card Description() => Tool("Store description", "fills the upload page",

@@ -26,14 +26,14 @@ Plugs, sockets, soft flesh, haptics and a partner's hips are all just things tha
 
 Touch must not land on dead weight. Before any spike, every Toolkit card gets a keep, merge or cut verdict, with the reason, checked against what ChilloutVR, CCK 4 and the converter do today, and against the other cards. Joe approves the list; nothing is removed before that.
 
-Suspects to check first:
-- **Height slider:** ChilloutVR scales every avatar itself since GS2 went stable (2026-11-23).
-- **Check before upload:** with CCK 4 it runs the CCK's own check, the same one the CCK's Control Panel runs.
-- **What this avatar does / What this avatar costs:** they overlap.
-- **Stereo shaders:** the converter already fixes these during conversion.
-- **Audio limits, Mesh bounds, Face: visemes and blink:** each may now be done by the CCK or the converter.
-
-Joe names any others he sees as dead weight.
+**DONE 2026-11-30, approved by Joe.** 13 cards became 9:
+- **Cut: Height slider.** ChilloutVR scales every avatar itself since GS2 went stable (2026-11-23), and moving the card's slider switches that off. The converter's off-by-default option stays.
+- **Merged: Free wins into What this avatar costs.** Its Fix it already ran the same tidy.
+- **Merged: PhysBones to cloth and VRChat accessories into VRChat parts on this avatar.**
+- **Merged: Audio limits and Mesh bounds into Runtime fixes,** one press. Sources tagged Long Range Audio now keep their 2D and their reach.
+- **Also in this package** lost its Avatar Tester row (step 1 opens the tester). **Check before upload** stops repeating the survey's unused parameters on an avatar.
+- **Kept:** Check before upload (it replaces the shared rules with the CCK's own on CCK 4, and checks swapped-in materials the CCK misses), What this avatar does, What this avatar costs, Store description, Stereo shaders, Face: visemes and blink, Merge animators (the weakest; first to cut if leaner is wanted).
+- **Correction to the suspects:** Stereo shaders, Runtime fixes and Face are the only fixes an unconverted avatar gets. Setup mode does not run stereo, audio or bounds.
 
 ## 3. The field: what it carries
 

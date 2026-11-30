@@ -15,7 +15,7 @@ namespace AvatarBridge
 {
     public static class FreeWins
     {
-        const string Category = "Free wins";
+        const string Category = "Animator tidy";
 
         static readonly System.Text.RegularExpressions.Regex YapsOwned =
             new System.Text.RegularExpressions.Regex(@"^#?YAPS\d");
@@ -45,7 +45,7 @@ namespace AvatarBridge
             {
                 plan.Spared.Add("The avatar runs the CCK's own controller, which every avatar in the project " +
                                 "shares. Give it its own (the CVRAvatar's Advanced Avatar Settings create one), " +
-                                "then tidy again.");
+                                "then press Fix it again.");
                 return plan;
             }
 

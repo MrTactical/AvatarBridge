@@ -12,7 +12,7 @@ using VRC.SDK3.Dynamics.PhysBone.Components;
 
 namespace AvatarBridge.Regression
 {
-    // The Toolkit's "PhysBones to cloth" card on a synthetic ChilloutVR avatar: converts in
+    // The Toolkit's "Convert PhysBones" on a synthetic ChilloutVR avatar: converts in
     // place, rewires its animations into a copy of the controller and of its override, leaves
     // the user's own files byte-identical, undoes in one step, refuses a second set, a VRChat
     // avatar and an override that swaps in a physics clip.

@@ -3,6 +3,7 @@
 // converter runs both; the toolkit runs them on any avatar.
 #if CVR_CCK_EXISTS
 using System.Collections.Generic;
+using ABI.CCK.Components;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,17 +13,29 @@ namespace AvatarBridge
     {
         internal static void SanitizeAudioSources(BridgeContext ctx)
         {
-            int clamped = 0, flattened = 0;
+            int clamped = 0, flattened = 0, kept = 0;
             var notes = new List<string>();
             var flat = new List<string>();
             var nearby = new List<string>();
+            var tagged = new List<string>();
+            var avatar = ctx.Target.GetComponent<CVRAvatar>();
             foreach (var source in ctx.Target.GetComponentsInChildren<AudioSource>(true))
             {
                 bool changed = false;
+                // The CCK accepts a 2D or far-reaching source the avatar tags Long Range Audio,
+                // so the author meant it: only the clamps that keep the game audible apply.
+                bool longRange = LongRangeAudio(avatar, source.transform);
+                if (longRange && (source.spatialBlend < 1f || source.maxDistance > 40f))
+                {
+                    kept++;
+                    if (tagged.Count < 6)
+                    {
+                        tagged.Add(source.gameObject.name);
+                    }
+                }
 
-                // CVR never spatializes a source below blend 1: the
-                // wearer hears it, everyone else hears silence.
-                if (source.spatialBlend < 1f)
+                // CVR spatializes a source only at blend 1.
+                if (source.spatialBlend < 1f && !longRange)
                 {
                     source.spatialBlend = 1f;
                     changed = true;
@@ -42,7 +55,7 @@ namespace AvatarBridge
                     source.minDistance = 0.3f;
                     changed = true;
                 }
-                if (source.maxDistance > 40f)
+                if (source.maxDistance > 40f && !longRange)
                 {
                     source.maxDistance = 40f;
                     changed = true;
@@ -86,11 +99,32 @@ namespace AvatarBridge
             if (clamped > 0)
             {
                 ctx.Report.Approximated("Audio",
-                    $"{BridgeElements.Count(clamped, "audio source", "audio sources")} clamped to VRChat's avatar audio limits",
+                    $"{BridgeElements.Count(clamped, "audio source", "audio sources")} clamped to safe spatial settings",
                     $"On: {string.Join(", ", notes)}{(clamped > notes.Count ? ", …" : "")}: doppler 0, " +
-                    "min distance at least 0.3 m, max at most 40 m, as VRChat enforced. Unclamped, min distance 0 " +
-                    "can mute the whole game.");
+                    "min distance at least 0.3 m, max at most 40 m. Unclamped, min distance 0 can mute the whole game.");
             }
+            if (kept > 0)
+            {
+                ctx.Report.Approximated("Audio",
+                    $"{BridgeElements.Count(kept, "audio source", "audio sources")} tagged Long Range Audio left 2D or far-reaching",
+                    $"{string.Join(", ", tagged)}{(kept > tagged.Count ? ", …" : "")}: the avatar's advanced tagging marks them, so the CCK accepts them " +
+                    "as they are, and viewers who filter that tag get its fallback instead.");
+            }
+        }
+
+        // Matched as the CCK's own check matches it: the source is the tagged object or under it.
+        static bool LongRangeAudio(CVRAvatar avatar, Transform source)
+        {
+            if (avatar == null || !avatar.enableAdvancedTagging || avatar.advancedTaggingList == null) return false;
+            foreach (var entry in avatar.advancedTaggingList)
+            {
+                if (entry?.gameObject != null && (entry.tags & CVRAvatarAdvancedTaggingEntry.Tags.LongRangeAudio) != 0
+                    && source.IsChildOf(entry.gameObject.transform))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // VRChat ignores root motion, so source avatars ship with it on. CVR
