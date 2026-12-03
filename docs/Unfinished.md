@@ -387,6 +387,18 @@ Diffed against 4.0.1 (`Scripts/` only):
   (`FACE_TRACKING_APP_PARAMETERS`): Keep mode outputs will show it. Mixed expression modes across
   components and a blendshape missing from the face mesh are errors.
 
+**Preview.2, 2026-12-03.** Every file compared with Preview.1: five differ, all additions, so no
+change here. Read, not run: nothing was imported or compiled against it.
+- `CVRFaceTracking.PauseBuiltInBlinking` and `PauseBuiltInGaze`, on by default, Unified only. Read in
+  the 2026.4.0 nightly: with eye tracking on, blinking pauses when an entry maps eye closed (8, 9,
+  102) and eye movement when one maps eye look (0-7).
+- Converted avatars map neither: `ConvertToNewFormat` rewrites the list from the 88 old slots, which
+  reach none of those ids. Mapping the 144 expressions (above) changes that: eye look shapes that only
+  move the lids would then stop the eye bones, so the pause must be off for those.
+- Parameter stream gains `LocalPlayerEyeTracking` 265, `LocalPlayerMouthTracking` 266 and the owner
+  colours 90100-90108. The installed nightly has the first two, not the colours.
+- Game 2026.4.0-rc.4: custom render textures update only while not culled. Nothing here uses one.
+
 ### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
 **Toolkit card (2026-11-28 night).** With CCK 4 the **Check before upload** card runs the CCK's own
