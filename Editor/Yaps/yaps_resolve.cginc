@@ -67,7 +67,8 @@ struct YapsSocket
 // A socket emits a black, shadowless, vertex-only point light whose RANGE says what
 // it is, recovered as 5/sqrt(atten). Emitted ranges are stock DPS byte for byte (0.4106
 // hole root, 0.4206 ring root, 0.4506 front) or DPS plugs stop seeing YAPS sockets.
-// Second decimal only: 1/3 hole, 2/4 ring, 5/6 front, 8/9 a plug's tip.
+// Second decimal only: 1/3 hole, 2/4 ring, 5/6 front, 8/9 a plug's tip. Past 0.5 only
+// a tip: a plug longer than that takes a longer range, or no socket at its tip gets it.
 // 7 (root) and 0 (front) are decoded but not emitted: Unity ranks vertex lights by
 // range, so stock fronts evict their roots, but legacy plugs read 7 and 0 as nothing.
 // If ever emitted, emit both sets. Using 0.4106 for a front once paired no axis at all.
@@ -96,11 +97,15 @@ inline float3 YapsLightPosition(uint slot)
     return float3(unity_4LightPosX0[slot], unity_4LightPosY0[slot], unity_4LightPosZ0[slot]);
 }
 
+// YapsScanner.LongestTip. Below an empty slot's range, which decodes as anything.
+#define YAPS_LONGEST_TIP 5.0
+
 // Second decimal of the range, or -1 when too long to be protocol. One decode for all.
 inline int YapsLightDigit(uint slot)
 {
     float range = YapsLightRange(slot);
-    return range >= 0.5 ? -1 : (int) round(fmod(range, 0.1) * 100.0);
+    int digit = (int) round(fmod(range, 0.1) * 100.0);
+    return range < 0.5 || (range < YAPS_LONGEST_TIP && (digit == 8 || digit == 9)) ? digit : -1;
 }
 
 // Black, or 1/255 grey in some kits, scaled by intensity (a tip carries its length

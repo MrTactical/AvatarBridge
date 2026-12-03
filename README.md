@@ -1087,6 +1087,12 @@ a socket only works alone, this is why.
 anything within 0.005 of those, and toy mods accept 0.001. YAPS authors **+0.0006**, the same
 trailing digits VRCFury does, which is inside both. Nothing to configure.
 
+**Long plugs.** A plug's tip light sits at its base, as DPS places it, and an old socket sees the
+plug only while that light reaches it. A plug longer than 0.49 m gets a longer light (0.59, 0.69 and
+so on, up to 4.99 m), which old sockets read the same way. Bake the plug again to get it. A YAPS
+socket built before this reads only lights under 0.5 m, so its shader opening misses a long plug
+until it is built again.
+
 **A dark socket still works** for a YAPS plug, through the atlas. It loses old DPS plugs, and a
 YAPS plug in a view too small for the atlas, until the dropdown points at it.
 

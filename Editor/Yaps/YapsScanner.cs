@@ -99,8 +99,14 @@ namespace AvatarBridge
             if (light == null || light.type != LightType.Point) return false;
             var c = light.color;
             if (c.r > 0.02f || c.g > 0.02f || c.b > 0.02f) return false;
-            return light.range > 0.05f && light.range < 0.5f;
+            if (light.range <= 0.05f) return false;
+            // Past 0.5 only a plug's tip: a long plug's range grows with it.
+            int digit = LightDigit(light);
+            return light.range < 0.5f || light.range < LongestTip && (digit == 8 || digit == 9);
         }
+
+        // YAPS_LONGEST_TIP in yaps_resolve.cginc.
+        public const float LongestTip = 5f;
 
         public static int LightDigit(Light light) => Mathf.RoundToInt(light.range % 0.1f * 100f);
 

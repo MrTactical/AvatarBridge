@@ -23,6 +23,16 @@ Shortest first; the **Check** line under each heading is the thing to do. Steps 
 `Dev/Release/ingame-checklist-5.0.0.md` (local). Owed by Joe right now: items 20, 41, 42, 46 (his
 call), 47, 50 and 51; tester fluffybat has rc23 for item 51.
 
+### 69. A plug longer than 0.49 m was invisible to a DPS socket at its tip. Joe, 2026-12-02. FIXED on dev 2026-12-03, Joe to check in game
+**Check:** re-bake a long plug, upload, and bring an old DPS prop to its tip: the prop reacts as the tip goes in.
+
+The tip light sat at the base with a fixed 0.4906 range, so a socket further up than that never got
+it. `TrackerRangeFor` steps the range up by tenths past the plug's length (digit 9 kept, stock
+0.4906 up to 0.49 m); the readers take digits 8 and 9 up to 5 m and nothing else past 0.5.
+Reproduced and fixed under `TipLightReachTest`. Left: YAPS sockets built before this ignore a
+light of 0.5 m or more, so a long plug opens them by contact only until they are rebuilt. The light's
+range and stated length are baked, so neither follows the wearer's scale in game.
+
 ### 56. In-game checks left by the items closed on 2026-11-18. Joe to check in game
 **Check:** each line below once in ChilloutVR (or VRChat where it says so); a failure becomes a new item.
 

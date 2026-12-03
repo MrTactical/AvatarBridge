@@ -708,7 +708,10 @@ namespace AvatarBridge
             if (l == null || l.type != LightType.Point) return false;
             var c = l.color;
             if (c.r > 0.02f || c.g > 0.02f || c.b > 0.02f) return false;
-            return l.range > 0.05f && l.range < 0.5f;
+            if (l.range <= 0.05f) return false;
+            // Past 0.5 only a plug's tip, as YapsScanner reads it.
+            int digit = Mathf.RoundToInt(l.range % 0.1f * 100f);
+            return l.range < 0.5f || l.range < 5f && (digit == 8 || digit == 9);
         }
 
         static TextureUse Describe(Texture tex)

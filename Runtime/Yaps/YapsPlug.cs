@@ -121,7 +121,7 @@ namespace AvatarBridge.Yaps
         public bool overrun = true;
 
         [Header("How sockets find it")]
-        [Tooltip("The tip light DPS sockets read.")]
+        [Tooltip("The light DPS sockets read. It sits at the base and reaches the tip.")]
         [YapsFrom("DPS")]
         public bool emitTipLight = true;
 

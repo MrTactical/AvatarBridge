@@ -1063,7 +1063,8 @@ namespace AvatarBridge.Regression
             var marks = target.GetComponentsInChildren<Light>(true)
                 .Where(l => l != null && l.type == LightType.Point
                             && l.color.maxColorComponent < 0.02f
-                            && l.range > 0.05f && l.range < 0.5f)
+                            && l.range > 0.05f
+                            && (l.range < 0.5f || l.range < 5f && Mathf.RoundToInt(l.range % 0.1f * 100f) / 2 * 2 == 8))
                 .Select(l => l.range.ToString("0.0000", CultureInfo.InvariantCulture))
                 .GroupBy(r => r)
                 .OrderBy(g => g.Key, StableSampleOrder.Instance)
