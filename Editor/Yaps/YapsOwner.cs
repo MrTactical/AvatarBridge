@@ -37,6 +37,7 @@ namespace AvatarBridge
         public static string Wire(GameObject root, AnimatorController controller)
         {
             if (root == null || controller == null) return null;
+            YapsAtlasSwitch.Wire(root, controller);
             int unnumbered = ApplySelf(root);
             Relays(root);
             var targets = root.GetComponentsInChildren<Renderer>(true)

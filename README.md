@@ -869,6 +869,12 @@ resolution camera) gets a smaller block with fewer cells, so a crowded instance 
 socket in that view. Below about 240 pixels square the atlas is off and the plug falls back to
 marker lights.
 
+**The nameplate.** The atlas's draws carry a huge box so no camera skips them, and ChilloutVR sets
+your nameplate's height from every mesh that is on when the avatar loads. So the upload carries them
+switched off, and an animator layer, **YAPS atlas on**, switches them on in the first frame. They go out
+off only when that layer is in the controller you upload: without it they stay on, YAPS keeps working,
+the nameplate sits too high and the Unity console says so. Building YAPS again adds the layer back.
+
 **Reach.** A plug starts turning toward a socket at about 1.6 of its own lengths and is fully bent
 by 1.2. Sockets close together are kept apart in the block. Two copies of one prop side by side
 can still hide one another.

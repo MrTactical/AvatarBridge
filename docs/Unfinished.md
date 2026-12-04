@@ -23,6 +23,20 @@ Shortest first; the **Check** line under each heading is the thing to do. Steps 
 `Dev/Release/ingame-checklist-5.0.0.md` (local). Owed by Joe right now: items 20, 41, 42, 46 (his
 call), 47, 50 and 51; tester fluffybat has rc23 for item 51.
 
+### 71. Every YAPS avatar's nameplate sat at ChilloutVR's cap. Found by the dragon session, 2026-12-04. FIXED on dev, Joe to check in game
+**Check:** re-build YAPS on an avatar, upload, and look at your nameplate: it sits just over your head.
+Then touch a socket with a plug: the atlas still works.
+
+`CVRAvatar.MeasureTop` runs on the uploaded prefab in `CVRObjectLoader.PostProcessAsset`, before any
+instance or animator exists. It counts every renderer switched on there, a MeshRenderer by its mesh's
+bounds, so the atlas helpers' 1000 m boxes measured the avatar hundreds of metres tall, and
+`TopAboveHead` hit its cap of two thirds of the head height (plus 0.3 m above that). `YapsAtlasSwitch`
+adds a layer, **YAPS atlas on**, from `YapsOwner.Wire`, so both builders and the remover keep it in
+step. The CCK's legacy pre-upload event switches the helpers off on the upload's copy, and only those
+the shipped controller switches back on. Without the layer they stay on and the console warns, so a
+swapped controller costs the nameplate, not YAPS. Reproduced and fixed under `YapsAtlasSwitchTest`
+(684 m before, 1.6 m after). Untested: a real upload through the CCK, and the switch in game.
+
 ### 70. Your own hands push your own converted physics. A friend's suggestion via Joe, 2026-12-04. BUILT on dev, Joe to check in game
 **Check:** convert an avatar with hair or a tail, upload, and brush it with your own hand: it moves
 away. Then have a friend touch it: it still reacts as before.
