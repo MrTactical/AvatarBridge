@@ -172,6 +172,7 @@ namespace AvatarBridge
                 data.MultiChildTypeName,
                 data.RootHasMultipleChildren ? "multi" : "single",
                 data.IsAnimated ? "animated" : "static",
+                data.SelfCollision ? "self" : "noself",
                 data.InitiallyActive ? "on" : "off",
                 data.ComponentEnabled ? "enabled" : "disabled");
         }

@@ -101,6 +101,118 @@ namespace AvatarBridge
             }
         }
 
+        static readonly HumanBodyBones[] LeftFingers =
+        {
+            HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftMiddleProximal,
+            HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftLittleProximal,
+        };
+        static readonly HumanBodyBones[] RightFingers =
+        {
+            HumanBodyBones.RightThumbProximal, HumanBodyBones.RightIndexProximal, HumanBodyBones.RightMiddleProximal,
+            HumanBodyBones.RightRingProximal, HumanBodyBones.RightLittleProximal,
+        };
+
+        // VRChat pushes a chain with the wearer's own hands when Allow Collision lets self in.
+        // ChilloutVR never gives a player's hand collider to that player's own cloth (it skips a
+        // matching player id), so the cloth has to list one itself. The capsule is built the way
+        // the client builds its own, so other players feel no change: the client finds it on the
+        // hand and shares it in place of adding one.
+        public static void AddOwnHands(BridgeContext ctx, List<(PhysBoneChainData Data, MagicaCloth Cloth)> cloths)
+        {
+            var wanted = cloths.Where(c => c.Cloth != null && c.Data.SelfCollision).ToList();
+            var animator = ctx.TargetAnimator;
+            if (wanted.Count == 0 || animator == null || !animator.isHuman)
+            {
+                return;
+            }
+            var hands = new[]
+            {
+                HandCapsule(animator, HumanBodyBones.LeftHand, LeftFingers),
+                HandCapsule(animator, HumanBodyBones.RightHand, RightFingers),
+            }.Where(h => h != null).ToList();
+            if (hands.Count == 0)
+            {
+                ctx.Report.Skipped(Category, "Your own hands", "The hands have no finger bones to size a collider from.");
+                return;
+            }
+
+            int given = 0;
+            foreach (var (data, cloth) in wanted)
+            {
+                var strands = data.AllRoots.Select(root => CollectChainBones(data, root)).ToList();
+                var list = cloth.SerializeData.colliderCollisionConstraint;
+                var skipped = new List<string>();
+                bool any = false;
+                foreach (var hand in hands)
+                {
+                    var bone = hand.transform;
+                    // A chain riding on the hand moves with it; one starting inside would be thrown out.
+                    if (data.AllRoots.Any(root => root != null && root.IsChildOf(bone)))
+                    {
+                        continue;
+                    }
+                    if (strands.Any(bones => bones.Any(b => SurfaceDistance(hand, b.position) < 0f)))
+                    {
+                        skipped.Add(bone.name);
+                        continue;
+                    }
+                    if (list.colliderList.Count == 0)
+                    {
+                        list.mode = ColliderCollisionConstraint.Mode.Edge;   // as the writer: whole bones, like VRChat
+                    }
+                    if (!list.colliderList.Contains(hand))
+                    {
+                        list.colliderList.Add(hand);
+                    }
+                    any = true;
+                }
+                if (any)
+                {
+                    given++;
+                }
+                if (skipped.Count > 0)
+                {
+                    ctx.Report.Approximated(Category, data.Label,
+                        $"Starts inside {string.Join(" and ", skipped)}, so that hand does not push it: it would throw the chain out.");
+                }
+            }
+
+            if (given > 0)
+            {
+                ctx.Report.Converted(Category, "Your own hands push your physics",
+                    $"{BridgeElements.Count(given, "cloth", "cloths")} with Allow Collision on can be pushed by your own hands, as in VRChat. " +
+                    "ChilloutVR never lets your hands touch your own cloth unless the cloth lists them.");
+            }
+        }
+
+        // ChilloutVR's own hand capsule, to the number: sized from the hand to its proximal fingers,
+        // on the hand itself so the client's search under the hand finds this one first.
+        static MagicaCapsuleCollider HandCapsule(Animator animator, HumanBodyBones handBone, HumanBodyBones[] fingers)
+        {
+            var hand = animator.GetBoneTransform(handBone);
+            if (hand == null)
+            {
+                return null;
+            }
+            var existing = hand.GetComponent<MagicaCapsuleCollider>();
+            if (existing != null)
+            {
+                return existing;
+            }
+            var lengths = fingers.Select(animator.GetBoneTransform).Where(f => f != null)
+                .Select(f => Vector3.Distance(f.position, hand.position)).ToList();
+            if (lengths.Count == 0)
+            {
+                return null;
+            }
+            float size = lengths.Average() / hand.lossyScale.x;
+            var capsule = hand.gameObject.AddComponent<MagicaCapsuleCollider>();
+            capsule.SetSize(new Vector3(size / 2f, size / 2f, size * 2f));
+            capsule.center = new Vector3(0f, size / 2f, 0f);
+            capsule.direction = MagicaCapsuleCollider.Direction.Y;
+            return capsule;
+        }
+
         // Every strand must start outside the collider; one strand within reach is enough.
         static bool TryReachAny(ColliderComponent collider, List<List<Transform>> strands, out float clearance)
         {

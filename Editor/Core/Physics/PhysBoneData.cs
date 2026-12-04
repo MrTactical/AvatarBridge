@@ -77,6 +77,9 @@ namespace AvatarBridge
 
         public List<VRCPhysBoneCollider> Colliders = new List<VRCPhysBoneCollider>();
 
+        // VRChat pushes the chain with the wearer's own hands: Allow Collision on, or Other with self ticked.
+        public bool SelfCollision;
+
         public List<Transform> HumanoidExclusions = new List<Transform>();
 
         public List<Transform> ToeExclusions = new List<Transform>();
@@ -98,6 +101,8 @@ namespace AvatarBridge
                 EndpointPosition = pb.endpointPosition,
                 IsAdvancedIntegration = pb.integrationType.ToString().Contains("Advanced"),
                 IsVersion10 = pb.version.ToString().Contains("1_0"),
+                SelfCollision = pb.allowCollision == VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.True
+                    || (pb.allowCollision == VRC.Dynamics.VRCPhysBoneBase.AdvancedBool.Other && pb.collisionFilter.allowSelf),
                 Pull = pb.pull,
                 PullCurve = pb.pullCurve,
                 Spring = pb.spring,

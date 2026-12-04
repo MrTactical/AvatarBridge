@@ -246,6 +246,7 @@ a prefab's control appears and does nothing, [report it](#reporting-a-bug).
 | VRChat | ChilloutVR | Notes |
 |---|---|---|
 | PhysBones and colliders | MagicaCloth2 or DynamicBone | see [Physics](#physics-physbones-to-magicacloth2-or-dynamicbone) |
+| PhysBone *Allow Collision* | your own hands listed on the cloth | MagicaCloth2 only; see [Grabbing a chain](#grabbing-a-chain) |
 | PhysBone `_IsGrabbed` / `_Angle` | [GrabbyBones](https://github.com/kafeijao/Kafe_CVR_Mods/tree/master/GrabbyBones) mod | optional client mod, not bundled; see [Grabbing a chain](#grabbing-a-chain) |
 | Contacts | `CVRPointer` and trigger | see [Contacts](#contacts) |
 | VRC Constraints | Unity constraints | *Target Transform* included; see [Constraints](#constraints-that-drive-another-object) |
@@ -464,6 +465,10 @@ those chains hang and swing, but nobody can hold them.
   and those hands push other people's converted cloth (between friends by default, in ChilloutVR's
   settings). A converted collider on a hand or finger is written as a sphere, because a capsule
   there stops ChilloutVR adding the hand's own collider.
+- **Your own hands push your own physics.** ChilloutVR never lets your hands touch your own cloth,
+  so each MagicaCloth2 cloth whose PhysBone has **Allow Collision** on lists a capsule on each of your
+  hands, the same size ChilloutVR gives every hand. A chain that starts inside a hand, or hangs from
+  one, is left out. Fingers are not added. DynamicBone does not get this.
 
 ### Where the converted physics lives
 

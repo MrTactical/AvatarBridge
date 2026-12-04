@@ -23,6 +23,21 @@ Shortest first; the **Check** line under each heading is the thing to do. Steps 
 `Dev/Release/ingame-checklist-5.0.0.md` (local). Owed by Joe right now: items 20, 41, 42, 46 (his
 call), 47, 50 and 51; tester fluffybat has rc23 for item 51.
 
+### 70. Your own hands push your own converted physics. A friend's suggestion via Joe, 2026-12-04. BUILT on dev, Joe to check in game
+**Check:** convert an avatar with hair or a tail, upload, and brush it with your own hand: it moves
+away. Then have a friend touch it: it still reacts as before.
+
+In VRChat a PhysBone with Allow Collision on (or Other with self ticked) is pushed by the wearer's
+own hands. ChilloutVR never gives a player's hand collider to their own cloth
+(`CVRDynamicBoneManager.UpdateComponents` skips a matching player id), so converted hair ignored
+its owner's hands. Each such MagicaCloth2 cloth now lists a capsule on each hand. The capsule is built
+exactly like the one `ColliderTools.PlaceAvatarDynamicPhysicsCollider` adds: its size is the average
+distance from the hand to the five proximal finger bones, read from the client's IL. It sits on the hand
+itself, so the client finds it, shares it with other players and adds none of its own. A chain hanging
+from a hand, or starting inside one, is left out. Not done: fingers (Joe: "put a collider on the hand
+and call it a day") and DynamicBone, whose shared collider needs `enableInterCollision`, which nothing
+here can check.
+
 ### 69. A plug longer than 0.49 m was invisible to a DPS socket at its tip. Joe, 2026-12-02. FIXED on dev 2026-12-03, Joe to check in game
 **Check:** re-bake a long plug, upload, and bring an old DPS prop to its tip: the prop reacts as the tip goes in.
 
