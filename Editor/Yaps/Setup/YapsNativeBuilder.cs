@@ -22,6 +22,13 @@ namespace AvatarBridge
         // No +0.003: see the socket ranges.
         public const float TrackerRange = 0.4906f;
 
+        // A socket reads the tracker only while its range reaches the socket's mesh, and it sits at
+        // the base: stock range left a longer plug unseen at its tip. Readers take range % 0.1, so
+        // a long plug steps up by whole tenths. The shaders' limit is the cap.
+        public static float TrackerRangeFor(float length) => length <= TrackerRange
+            ? TrackerRange
+            : Mathf.Min(TrackerRange + 0.1f * Mathf.Ceil((length - TrackerRange) / 0.1f), YapsScanner.LongestTip - 0.0094f);
+
         public class Outcome
         {
             public bool Ok;
@@ -753,7 +760,7 @@ namespace AvatarBridge
             if (tipLight)
             {
                 // Raliv reads intensity as the length and measures from the base.
-                var l = YapsSocketBuilder.MarkerLight(m, "DPS Tracker", TrackerRange, Vector3.zero);
+                var l = YapsSocketBuilder.MarkerLight(m, "DPS Tracker", TrackerRangeFor(length), Vector3.zero);
                 l.intensity = Mathf.Max(length, 0.01f);
                 if (toyLengthDir != null) { ToyModLength(l.transform, length, toyLengthDir, oldToy); oldToy = null; }
             }
@@ -882,10 +889,9 @@ namespace AvatarBridge
             if (top == null) return false;
             foreach (var light in top.GetComponentsInChildren<Light>(true))
             {
-                if (light == null || light.type != LightType.Point) continue;
-                // 0.001, the protocol's own window, not an exact match: the
-                // wearer's plug counts here whether YAPS baked it or DPS did.
-                if (Mathf.Abs(light.range - TrackerRange) > 0.001f) continue;
+                // By digit, not an exact range: the wearer's plug counts here
+                // whether YAPS baked it or DPS did.
+                if (!YapsScanner.IsProtocolLight(light) || YapsScanner.LightDigit(light) != 9) continue;
                 float length = Mathf.Max(light.intensity, 0.01f);
                 // Within its own length of the socket, plus a hand's width
                 // of slack for a pose that is not quite the rest one.

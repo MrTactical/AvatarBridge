@@ -333,8 +333,8 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." DONE on dev the same day; Joe to revisit
-**Check:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
+### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day, cleanup verified in game 2026-11-30; Joe to revisit
+**Verified 2026-11-30** by Joe on the plush (cleaned, prefab applied, uploaded). **Check was:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
 
 The code, shaders, setup card, conversion opt-in, tester section, probes and tests are gone; git keeps
 them (last full version `d4a5e3fd`). Removed files stay as empty tombstones under their old GUIDs, so
@@ -376,6 +376,18 @@ Diffed against 4.0.1 (`Scripts/` only):
   tracking rigs on native tracking (item 50). Synced `v2/` parameters beside the component warn
   (`FACE_TRACKING_APP_PARAMETERS`): Keep mode outputs will show it. Mixed expression modes across
   components and a blendshape missing from the face mesh are errors.
+
+**Preview.2, 2026-12-03.** Every file compared with Preview.1: five differ, all additions, so no
+change here. Read, not run: nothing was imported or compiled against it.
+- `CVRFaceTracking.PauseBuiltInBlinking` and `PauseBuiltInGaze`, on by default, Unified only. Read in
+  the 2026.4.0 nightly: with eye tracking on, blinking pauses when an entry maps eye closed (8, 9,
+  102) and eye movement when one maps eye look (0-7).
+- Converted avatars map neither: `ConvertToNewFormat` rewrites the list from the 88 old slots, which
+  reach none of those ids. Mapping the 144 expressions (above) changes that: eye look shapes that only
+  move the lids would then stop the eye bones, so the pause must be off for those.
+- Parameter stream gains `LocalPlayerEyeTracking` 265, `LocalPlayerMouthTracking` 266 and the owner
+  colours 90100-90108. The installed nightly has the first two, not the colours.
+- Game 2026.4.0-rc.4: custom render textures update only while not culled. Nothing here uses one.
 
 ### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
@@ -500,6 +512,12 @@ profile saved off-centre. Joe asked ChilloutVR for a universal height saved per 
 
 The work Joe means to take on now that 5.0.0 is out (published 2026-11-18). None of it is started
 unless its heading says so.
+
+### AvatarBridge Touch: hands dent skin. Joe, 2026-11-30. PARKED the same day
+Joe tested the hand dent prop in game and parked it. The player arrays give each hand one point and a gesture, no
+fingers and no rotation, and every fix came close and then hit that limit. Revisit when ChilloutVR gives avatars
+scripting (WASM) or finger and hand rotation data. The plan, spikes, numbers and the open review list are in
+`archive/Parked-touch-2026-11-30.md`; the code is in git at `584816b6`. The Toolkit audit (13 cards to 9) stays.
 
 ### AvatarBridge Chambers: a home world with a test wing. Joe's idea 2026-10-20. STARTED 2026-11-18 in its own private repository
 
@@ -1133,7 +1151,7 @@ scratch emulation of the list before trusting any count.*
   - The six auto-fixes are Potential Depth Light, Requires Streaming Mipmaps, Unsupported Streaming Mipmaps, Texture Too Large, Non Legacy Blendshape Normals and Missing Scripts.
   - Loud Audio, Long Range Audio and Potentially Non SPI Shaders only warn and have no fix. The SPI check "does not block building".
   - Overlap with the Toolkit, and what that means:
-    - "Audio limits" and "Stereo shaders" fix things the CCK only warns about. "The CCK warns, this card fixes it" is true for these two. [M same page, `ToolkitWindow.cs:465,493`]
+    - "Runtime fixes" (then "Audio limits") and "Stereo shaders" fix things the CCK only warns about. "The CCK warns, this card fixes it" is true for these two. [M same page, `ToolkitWindow.cs:465,493`]
     - "Check before upload" refuses missing scripts, textures over 8192 and mipmaps without streaming [M `UploadPreflight.cs:45-50`]. The CCK auto-fixes all three itself. The card adds nothing there beyond reporting them. [M]
     - The validator has no survey, weight, free-wins, height or face-wiring step. [M same page]
 - **CCK Enhancement** (MIT) merges controllers into the CVR base controller and generates property clips and AAS entries. It overlaps only "Merge animators". [M] https://github.com/milchzocker/cck-enhancement
@@ -1141,7 +1159,7 @@ scratch emulation of the list before trusting any count.*
 - **NDMF Avatar Optimisation** (MIT, same author, for ChilloutVR) works non-destructively at build time on a clone. [M] https://github.com/MilchZocker/NDMF-Avatar-Optimization
   - It removes unused bones and blendshapes, merges vertices, atlases materials and compresses and deduplicates textures.
   - Its README calls mesh simplification "a provisional experiment".
-  - It partly overlaps "What this avatar costs" (unused blendshapes, texture sizes) and "Free wins" [M `ToolkitWindow.cs:385-388,442`]. The approach differs: the Toolkit edits the avatar in place, with undo; NDMF works on an upload-time clone. [R]
+  - It partly overlaps "What this avatar costs" (unused blendshapes, texture sizes, and the animator tidy its Fix it runs since the Free wins card went) [M `ToolkitWindow.cs:385-388,442`]. The approach differs: the Toolkit edits the avatar in place, with undo; NDMF works on an upload-time clone. [R]
   - It covers nothing for audio, bounds, stereo, face wiring, height or the description.
 - **Chillaxins** (hai-vr) makes NDMF tools and the platform-agnostic Modular Avatar components work on ChilloutVR. It installs as a `.unitypackage` or via ALCOM, and its page says UPM and tarball installs are not supported. [M] https://docs.hai-vr.dev/docs/products/chillaxins
 - **The CCK** installs as a `.unitypackage` into `Assets/`. The setup page does not mention UPM or VPM. [M] https://docs.chilloutvr.net/cck/setup/
@@ -1186,7 +1204,7 @@ Unity's importer adds and replaces files and never removes them [M `Dev/Build/RE
     - `Editor/Toolkit` and `Editor/UI`
     - the 31 `YAPS_CORE` files
     - `BridgeDefines.cs`, `BridgeLinks.cs` and `LICENSE.md`
-    - `AvatarScaler/` (70 KB, which the Height card reaches through `AvatarScalerInjector`)
+    - `AvatarScaler/` (70 KB). The Height card that injected it was cut 2026-11-30; Mesh bounds still calls `AvatarScalerInjector.MeasureHeight`, which needs no asset, so check whether anything in the closure still calls `Inject` before shipping the folder
     - `FaceTracking/` (940 KB) [M `yaps-files.sh:16-29`, `du`]
   - `yaps_files()` then becomes `toolkit_files()` plus `Editor/Yaps` and `Runtime`. One list means the two cannot drift. [R]
 - **README:** `README.md` is swapped for `Dev/Build/README-toolkit.md` at the same path and GUID, the same way yaps mode does it. [M `build-package.sh:226-229`]
@@ -1220,8 +1238,8 @@ Unity's importer adds and replaces files and never removes them [M `Dev/Build/RE
 
 #### What needs the VRChat SDK
 
-- Only "PhysBones to cloth". It is gated through the delegate, and `PhysBonesInPlace.cs:1` is `#if VRC_SDK_VRCSDK3 && CVR_CCK_EXISTS`. [M]
-- The Toolkit package does not ship that file, so the card stays absent even where the SDK is installed. That is accepted: converting PhysBones belongs to the converter. [R]
+- Only the "VRChat parts on this avatar" card (its PhysBones and accessory halves). Both are gated through delegates, and `PhysBonesInPlace.cs:1` and `AccessoryAttach.cs:1` are `#if VRC_SDK_VRCSDK3 && CVR_CCK_EXISTS`. [M]
+- The Toolkit package does not ship those files, so the card stays absent even where the SDK is installed. That is accepted: converting PhysBones belongs to the converter. [R]
 - Nothing else in the closure needs the SDK. [R; the `toolkit:` compile shape is the proof] Without the CCK, the Toolkit window compiles to nothing. [M `ToolkitWindow.cs:4`]
 
 #### Build and verification changes
@@ -1623,7 +1641,7 @@ let it settle, sample frame timings over a few hundred frames, and report CPU an
 milliseconds. The absolute number means nothing; the delta between two runs on one machine
 means everything, and nothing in the project can currently produce one.
 
-It would settle questions the tool answers by assertion today. Does Free wins cost less to
+It would settle questions the tool answers by assertion today. Does the animator tidy cost less to
 run or only read tidier? Do 164 cloth solvers over 1,070 transforms actually hurt? The texture
 pass is the interesting case, because the honest expectation is **~0 ms**: shrinking a map
 buys memory and load, not frame time, and a bench that reports zero there is doing its job.

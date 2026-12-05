@@ -107,7 +107,8 @@ namespace AvatarBridge
                 .Select(p => p.name)
                 .Where(n => !n.StartsWith("#") && !CvrParameterNames.IsGameDriven(n) && !nativeToggles.Contains(n))
                 .ToList();
-            if (inert.Count > 0)
+            // On an avatar the Toolkit's survey card names these already: one list, not two.
+            if (inert.Count > 0 && !(ctx.Standalone && ctx.CvrAvatar != null))
             {
                 ctx.Report.Approximated(Category, $"{BridgeElements.Count(inert.Count, "parameter", "parameters")} declared but never read",
                     $"{Join(inert)}: nothing in the animator conditions on, blends with, drives or animates " +

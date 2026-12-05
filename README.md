@@ -246,6 +246,7 @@ a prefab's control appears and does nothing, [report it](#reporting-a-bug).
 | VRChat | ChilloutVR | Notes |
 |---|---|---|
 | PhysBones and colliders | MagicaCloth2 or DynamicBone | see [Physics](#physics-physbones-to-magicacloth2-or-dynamicbone) |
+| PhysBone *Allow Collision* | your own hands listed on the cloth | MagicaCloth2 only; see [Grabbing a chain](#grabbing-a-chain) |
 | PhysBone `_IsGrabbed` / `_Angle` | [GrabbyBones](https://github.com/kafeijao/Kafe_CVR_Mods/tree/master/GrabbyBones) mod | optional client mod, not bundled; see [Grabbing a chain](#grabbing-a-chain) |
 | Contacts | `CVRPointer` and trigger | see [Contacts](#contacts) |
 | VRC Constraints | Unity constraints | *Target Transform* included; see [Constraints](#constraints-that-drive-another-object) |
@@ -427,8 +428,8 @@ the same survey for any avatar; see [ChilloutVR Toolkit](#chilloutvr-toolkit).
 Every physics setting, in window order:
 [Physics: which solver, and how the chains feel](#physics-which-solver-and-how-the-chains-feel).
 
-Already on ChilloutVR with the PhysBones still on? The Toolkit's **PhysBones to cloth** card runs
-this conversion in place; see [ChilloutVR Toolkit](#chilloutvr-toolkit).
+Already on ChilloutVR with the PhysBones still on? **Convert PhysBones**, on the Toolkit's **VRChat
+parts on this avatar** card, runs this conversion in place; see [ChilloutVR Toolkit](#chilloutvr-toolkit).
 
 ### Toggled physics
 
@@ -464,6 +465,10 @@ those chains hang and swing, but nobody can hold them.
   and those hands push other people's converted cloth (between friends by default, in ChilloutVR's
   settings). A converted collider on a hand or finger is written as a sphere, because a capsule
   there stops ChilloutVR adding the hand's own collider.
+- **Your own hands push your own physics.** ChilloutVR never lets your hands touch your own cloth,
+  so each MagicaCloth2 cloth whose PhysBone has **Allow Collision** on lists a capsule on each of your
+  hands, the same size ChilloutVR gives every hand. A chain that starts inside a hand, or hangs from
+  one, is left out. Fingers are not added. DynamicBone does not get this.
 
 ### Where the converted physics lives
 
@@ -864,6 +869,12 @@ resolution camera) gets a smaller block with fewer cells, so a crowded instance 
 socket in that view. Below about 240 pixels square the atlas is off and the plug falls back to
 marker lights.
 
+**The nameplate.** The atlas's draws carry a huge box so no camera skips them, and ChilloutVR sets
+your nameplate's height from every mesh that is on when the avatar loads. So the upload carries them
+switched off, and an animator layer, **YAPS atlas on**, switches them on in the first frame. They go out
+off only when that layer is in the controller you upload: without it they stay on, YAPS keeps working,
+the nameplate sits too high and the Unity console says so. Building YAPS again adds the layer back.
+
 **Reach.** A plug starts turning toward a socket at about 1.6 of its own lengths and is fully bent
 by 1.2. Sockets close together are kept apart in the block. Two copies of one prop side by side
 can still hide one another.
@@ -1086,6 +1097,12 @@ a socket only works alone, this is why.
 `range % 0.1` against 0.01 hole, 0.02 ring, 0.05 front, 0.09 plug tip. Raliv's shader accepts
 anything within 0.005 of those, and toy mods accept 0.001. YAPS authors **+0.0006**, the same
 trailing digits VRCFury does, which is inside both. Nothing to configure.
+
+**Long plugs.** A plug's tip light sits at its base, as DPS places it, and an old socket sees the
+plug only while that light reaches it. A plug longer than 0.49 m gets a longer light (0.59, 0.69 and
+so on, up to 4.99 m), which old sockets read the same way. Bake the plug again to get it. A YAPS
+socket built before this reads only lights under 0.5 m, so its shader opening misses a long plug
+until it is built again.
 
 **A dark socket still works** for a YAPS plug, through the atlas. It loses old DPS plugs, and a
 YAPS plug in a view too small for the atlas, until the dropdown points at it.
@@ -1637,22 +1654,18 @@ controller*. After a run it shows the count of errors and warnings instead. A bu
 
 | card | button | what it does |
 |---|---|---|
-| **Check before upload** | **Check** | Reads only. Names what the CCK's Upload button will refuse (with CCK 4, by running the CCK's own validation) and anything the upload drops (see [no Upload button](#the-cck-shows-no-upload-button-or-the-uploaded-avatar-is-missing-something)), components ChilloutVR deletes on load, materials that lost their YAPS shader (with the add-on), the 3200-bit sync budget, parameters used but never declared (and the reverse), menu entries whose type disagrees with the animator, shaders that draw into one eye, and bone cloth with no root bones. With no animator controller on the avatar, the animator checks are skipped and a row says so |
-| **What this avatar does** | **Survey it** | Reads only. Names features built and never wired, toggles a layer above always overrides, animator states nothing can reach, states with no motion (with Write Defaults off, one of those puts the body in the bicycle pose), menu controls nothing reads, parameters that lost their driver, and objects that could be ChilloutVR props |
-| **What this avatar costs** | **Weigh it**, **Fix it**, **Put the textures back** | **Weigh it** reads only: texture memory, contacts, triangles, cloth and more. **Fix it** shrinks textures and removes meshes nothing can show. Detail below |
-| **Free wins** | **Tidy it** | Removes empty layers and parameters nothing uses, in a copy of the controller. Detail below |
+| **Check before upload** | **Check** | Reads only. Names what the CCK's Upload button will refuse (with CCK 4, by running the CCK's own validation) and anything the upload drops (see [no Upload button](#the-cck-shows-no-upload-button-or-the-uploaded-avatar-is-missing-something)), components ChilloutVR deletes on load, materials that lost their YAPS shader (with the add-on), the 3200-bit sync budget, parameters used but never declared (and, on a prop, the reverse), menu entries whose type disagrees with the animator, shaders that draw into one eye, and bone cloth with no root bones. With no animator controller on the avatar, the animator checks are skipped and a row says so |
+| **What this avatar does** | **Survey it** | Reads only. Names features built and never wired, toggles a layer above always overrides, animator states nothing can reach, states with no motion (with Write Defaults off, one of those puts the body in the bicycle pose), menu controls nothing reads, parameters nothing reads or writes, parameters that lost their driver, and objects that could be ChilloutVR props |
+| **What this avatar costs** | **Weigh it**, **Fix it**, **Put the textures back** | **Weigh it** reads only: texture memory, contacts, triangles, cloth and more. **Fix it** shrinks textures, removes meshes nothing can show, and removes empty layers and parameters nothing uses, in a copy of the controller. Detail below |
 | **Stereo shaders** | **Patch shaders for VR stereo** | Patches [one-eye shaders](#shaders-that-only-draw-into-one-eye) into copies and points the object's materials at them. Materials an animation swaps in are not followed here; the converter follows them |
 | **Face: visemes and blink** | **Wire face** | Finds the face mesh and wires the standard viseme and blink blendshapes onto the CVRAvatar. A face mesh already set is kept unless the visemes are on another one. Native blink stays off when the avatar's own animator already blinks |
-| **Audio limits** | **Clamp audio sources** | Sets every audio source to values ChilloutVR handles: doppler off, distance floors and caps, fully 3D |
-| **Mesh bounds** | **Fix mesh bounds** | Resizes skinned mesh bounds to the avatar's own volume plus clearance, so meshes stop vanishing at the screen's edge |
-| **PhysBones to cloth** | **Convert PhysBones** | Converts PhysBones still on a ChilloutVR avatar, in place. Shown only with the VRChat SDK installed. Detail below |
-| **VRChat accessories** | **Convert accessories**, **Re-attach**, **Detach** | Converts VRChat accessories dropped onto a ChilloutVR avatar, in place, with their toggles, and remembers them. Shown only with the VRChat SDK installed. Detail below |
-| **Height slider** | **Add height slider** | Adds the same slider as [**Add height scaler**](#manual-options-what-the-avatar-cant-tell-you) to an avatar already on ChilloutVR. Needs an animator controller on the avatar, and is refused on the CCK's stock controller. Pressing it twice adds nothing the second time. Ctrl+Z removes it |
+| **Runtime fixes** | **Fix audio and bounds** | Sets every audio source to values ChilloutVR handles (doppler off, distance floors and caps, fully 3D) and resizes skinned mesh bounds to the avatar's own volume plus clearance, so meshes stop vanishing at the screen's edge. A source the avatar tags *Long Range Audio* in its advanced tagging keeps its 2D and its reach, and is named |
+| **VRChat parts on this avatar** | **Convert PhysBones**, **Convert accessories**, **Re-attach**, **Detach** | Converts PhysBones still on a ChilloutVR avatar, and VRChat accessories dropped onto it, in place, with their toggles; remembers the accessories. Shown only with the VRChat SDK installed. Detail below |
 | **Store description** | **Write description** | Writes the [description](#store-description), types it into the upload page when that is open and its box is empty, and copies it to the clipboard |
 | **Merge animators** | **Merge** | Copies layers and parameters from any source controllers into a target. Written to a copy beside the target by default. Clips and masks are shared, same-named layers are renamed, a parameter with two types keeps the target's and is named. A synced layer is left out and named |
 
 With a ChilloutVR avatar picked, **Open in the Avatar Tester** opens the [tester](#avatar-tester)
-on it. The **Also in this package** card links to the tester, the converter and YAPS (a separate
+on it. The **Also in this package** card links to the converter and YAPS (a separate
 18+ add-on: its window when installed, where to get it when not).
 
 <details>
@@ -1679,28 +1692,22 @@ on it. The **Also in this package** card links to the tester, the converter and 
 - A texture a shader reads back as exact values (point filtered, no mips) is left alone.
 - Renderers switched off with nothing able to switch them on are removed, unless you untick **Also
   remove meshes nothing can show**. The component goes and the object stays. Ctrl+Z puts it back.
+- The animator loses only what is provably inert: layers with no states (a synced layer is kept),
+  and parameters no clip writes, no transition reads, and no driver, menu control or contact names.
+  This is decided by reading the controller, so a toggle that a preset overrides is not mistaken for
+  dead. Parameters the game itself writes are kept and listed.
+- The animator changes go into a copy of the controller, which replaces the original everywhere the
+  avatar wires it. An override controller around it is copied too, so other avatars sharing it keep
+  the original. An avatar still on the CCK's own controller is left alone until it has its own.
 
-Only import settings change; no texture file is edited. **Put the textures back** restores every
+Textures change only in their import settings; no texture file is edited. **Put the textures back** restores every
 original, a conversion's own resize included, even after Unity restarts. The record is kept in the
 avatar's output folder.
 
 </details>
 
 <details>
-<summary>Free wins: detail</summary>
-
-- Removes only what is provably inert: layers with no states (a synced layer is kept), and
-  parameters no clip writes, no transition reads, and no driver, menu control or contact names.
-- Decided by reading the controller, so a toggle that a preset overrides is not mistaken for dead.
-- Parameters the game itself writes are kept and listed.
-- Written to a copy of the controller. The copy replaces the original everywhere the avatar wires
-  it. An override controller around it is copied too, so other avatars sharing it keep the original.
-- An avatar still on the CCK's own controller is left alone until it has its own.
-
-</details>
-
-<details>
-<summary>PhysBones to cloth: detail</summary>
+<summary>Convert PhysBones: detail</summary>
 
 For an avatar already on ChilloutVR that still carries its PhysBones, including a port that kept
 its VRChat descriptor.
@@ -1725,7 +1732,7 @@ rebuild: Ctrl+Z on the card, then **Create Controller**, then the card again.
 </details>
 
 <details>
-<summary>VRChat accessories: detail</summary>
+<summary>Convert accessories: detail</summary>
 
 For a ChilloutVR avatar you want to dress in clothing or props made for VRChat.
 
@@ -1855,8 +1862,8 @@ Under the results, **What the report tells you** has two ticks that only read:
 ### Physics: which solver, and how the chains feel
 
 The **Physics** card, open by default. How the conversion works is in
-[Physics](#physics-physbones-to-magicacloth2-or-dynamicbone). The Toolkit's **PhysBones to cloth**
-card uses these same options, all but **Add physics to toggled rigs that have none**.
+[Physics](#physics-physbones-to-magicacloth2-or-dynamicbone). The Toolkit's **Convert PhysBones**
+button uses these same options, all but **Add physics to toggled rigs that have none**.
 
 **Physics card**
 
@@ -2130,9 +2137,9 @@ Bipeds are not affected by any of this.
   moved out of VRCFury's temp folder so they do not render pink.
 - **Merged layers can fight ChilloutVR's locomotion**; see [the bicycle
   pose](#the-avatar-stands-in-a-bent-rest-pose-only-the-head-and-hands-follow-me).
-- **The Toolkit's PhysBones to cloth card** loses part of its rewiring to the CCK's **Create
+- **The Toolkit's Convert PhysBones** loses part of its rewiring to the CCK's **Create
   Controller**; see [the card's detail](#chilloutvr-toolkit).
-- **The Toolkit's VRChat accessories card**: the toggles it carries are not yet confirmed in game;
+- **The Toolkit's Convert accessories**: the toggles it carries are not yet confirmed in game;
   see [the card's detail](#chilloutvr-toolkit).
 
 <details>

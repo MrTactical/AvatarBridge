@@ -12,7 +12,7 @@ using VRC.SDK3.Avatars.Components;
 
 namespace AvatarBridge
 {
-    // The Toolkit's "VRChat accessories" card: accessories dropped onto an avatar already on
+    // The Toolkit's "Convert accessories": accessories dropped onto an avatar already on
     // ChilloutVR, converted in place. They convert on a stand-in, a copy of the avatar with a
     // VRChat descriptor, the way they would on a VRChat avatar, and only what the conversion made
     // for them comes back. Here, not in the Toolkit, since the add-on package ships without the
@@ -127,7 +127,7 @@ namespace AvatarBridge
             var accessories = Find(target, out int ownPhysBones);
             if (ownPhysBones > 0)
                 report.Warning(Category, $"{BridgeElements.Count(ownPhysBones, "PhysBone", "PhysBones")} on the avatar itself left alone",
-                    "They did not come in an accessory of their own, so they read as the avatar's. The PhysBones to cloth card converts those.");
+                    "They did not come in an accessory of their own, so they read as the avatar's. Convert PhysBones, beside Convert accessories, converts those.");
             // An object saved inside the avatar's prefab cannot be deleted from the scene, so it
             // cannot be swapped for its conversion.
             foreach (var a in accessories.Where(a => !CanReplace(a)).ToList())

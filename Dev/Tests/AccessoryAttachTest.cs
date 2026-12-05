@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace AvatarBridge.Regression
 {
-    // The Toolkit's "VRChat accessories" card on a converted avatar in a new scene, never saved: a
+    // The Toolkit's "Convert accessories" on a converted avatar in a new scene, never saved: a
     // VRCFury accessory with no Armature Link dropped on the Head and one with plain PhysBones on the
     // Chest. Both convert in place, the avatar's own objects stay as they were, nothing points at a
     // destroyed object, and Ctrl+Z puts the accessories back as dropped. Needs the project's assets

@@ -10,14 +10,14 @@ using VRC.SDK3.Dynamics.PhysBone.Components;
 
 namespace AvatarBridge
 {
-    // The Toolkit's "PhysBones to cloth" card: the physics pass alone, in place, on an avatar
+    // The Toolkit's "Convert PhysBones": the physics pass alone, in place, on an avatar
     // already on ChilloutVR. Here, not in the Toolkit, since the add-on package ships without
     // the physics.
     [InitializeOnLoad]
     static class PhysBonesInPlace
     {
         const string Category = "PhysBones";
-        const string UndoName = "PhysBones to cloth";
+        const string UndoName = "Convert PhysBones";
 
         static PhysBonesInPlace() => ToolkitPanel.ConvertPhysBones = Run;
 

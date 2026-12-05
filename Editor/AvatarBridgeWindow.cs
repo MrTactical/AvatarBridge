@@ -103,7 +103,7 @@ namespace AvatarBridge
             SaveSettings();
         }
 
-        // The Toolkit window's PhysBones card reads the saved Physics options, and pressing it
+        // The Toolkit's Convert PhysBones reads the saved Physics options, and pressing it
         // takes the focus from here first.
         void OnLostFocus() => SaveSettings();
 

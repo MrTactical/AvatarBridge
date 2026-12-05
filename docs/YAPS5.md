@@ -60,7 +60,7 @@ designing; every failed idea so far died on one of these.
 
 | light | range |
 |---|---|
-| plug tracker | 0.4930 |
+| plug tracker | 0.4930 (a plug past 0.49 m: the next tenth that reaches its tip) |
 | front | 0.4530 |
 | ring root | 0.4230 |
 | hole root | 0.4130 |

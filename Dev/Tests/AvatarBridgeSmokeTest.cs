@@ -388,15 +388,36 @@ namespace AvatarBridge.Regression
                 var r = CvrSetup.WireFace(avatar, new BridgeSettings());
                 Check(r.Entries.Count > 0, "reported something");
             });
-            Step("Toolkit > Audio limits", () =>
+            Step("Toolkit > Runtime fixes: audio", () =>
             {
                 var src = avatar.AddComponent<AudioSource>();
                 src.minDistance = 0f; src.spatialBlend = 0f;
-                AvatarHygiene.SanitizeAudioSources(ctx);
-                Check(src.minDistance > 0f || src.spatialBlend > 0.99f, "source clamped");
+                // A source the avatar tags Long Range Audio keeps its 2D and its reach.
+                var far = new GameObject("Smoke Long Range Audio").AddComponent<AudioSource>();
+                far.transform.SetParent(avatar.transform, false);
+                far.spatialBlend = 0f; far.maxDistance = 100f; far.minDistance = 0f;
+                var tag = new CVRAvatarAdvancedTaggingEntry { tags = CVRAvatarAdvancedTaggingEntry.Tags.LongRangeAudio, gameObject = far.gameObject };
+                bool wasTagging = cvr.enableAdvancedTagging;
+                cvr.enableAdvancedTagging = true;
+                cvr.advancedTaggingList.Add(tag);
+                // Restored even on a failed check, or every later step runs on a changed avatar.
+                try
+                {
+                    AvatarHygiene.SanitizeAudioSources(ctx);
+                    Check(src.minDistance > 0f && src.spatialBlend > 0.99f, "untagged source clamped and made 3D");
+                    Check(far.spatialBlend == 0f && far.maxDistance == 100f, "tagged source kept 2D and far");
+                    Check(far.minDistance > 0f, "tagged source still gets the min distance floor");
+                }
+                finally
+                {
+                    cvr.advancedTaggingList.Remove(tag);
+                    cvr.enableAdvancedTagging = wasTagging;
+                    UnityEngine.Object.DestroyImmediate(far.gameObject);
+                }
             });
-            Step("Toolkit > Mesh bounds", () => AvatarHygiene.NormalizeSkinnedBounds(ctx));
-            Step("Toolkit > Height slider", () =>
+            Step("Toolkit > Runtime fixes: bounds", () => AvatarHygiene.NormalizeSkinnedBounds(ctx));
+            // The Toolkit's card is gone; the converter's Add height scaler still injects this.
+            Step("Converter > Height scaler", () =>
             {
                 if (!AssetDatabase.IsValidFolder(ScratchDir)) { AssetDatabase.CreateFolder("Assets/AvatarBridgeOutput", "SmokeTest"); }
                 var controller = AnimatorController.CreateAnimatorControllerAtPath(ScratchDir + "/Smoke.controller");
