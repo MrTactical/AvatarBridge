@@ -23,45 +23,6 @@ Shortest first; the **Check** line under each heading is the thing to do. Steps 
 `Dev/Release/ingame-checklist-5.0.0.md` (local). Owed by Joe right now: items 20, 41, 42, 46 (his
 call), 47, 50 and 51; tester fluffybat has rc23 for item 51.
 
-### 71. Every YAPS avatar's nameplate sat at ChilloutVR's cap. Found by the dragon session, 2026-12-04. FIXED on dev, Joe to check in game
-**Check:** re-build YAPS on an avatar, upload, and look at your nameplate: it sits just over your head.
-Then touch a socket with a plug: the atlas still works.
-
-`CVRAvatar.MeasureTop` runs on the uploaded prefab in `CVRObjectLoader.PostProcessAsset`, before any
-instance or animator exists. It counts every renderer switched on there, a MeshRenderer by its mesh's
-bounds, so the atlas helpers' 1000 m boxes measured the avatar hundreds of metres tall, and
-`TopAboveHead` hit its cap of two thirds of the head height (plus 0.3 m above that). `YapsAtlasSwitch`
-adds a layer, **YAPS atlas on**, from `YapsOwner.Wire`, so both builders and the remover keep it in
-step. The CCK's legacy pre-upload event switches the helpers off on the upload's copy, and only those
-the shipped controller switches back on. Without the layer they stay on and the console warns, so a
-swapped controller costs the nameplate, not YAPS. Reproduced and fixed under `YapsAtlasSwitchTest`
-(684 m before, 1.6 m after). Untested: a real upload through the CCK, and the switch in game.
-
-### 70. Your own hands push your own converted physics. A friend's suggestion via Joe, 2026-12-04. BUILT on dev, Joe to check in game
-**Check:** convert an avatar with hair or a tail, upload, and brush it with your own hand: it moves
-away. Then have a friend touch it: it still reacts as before.
-
-In VRChat a PhysBone with Allow Collision on (or Other with self ticked) is pushed by the wearer's
-own hands. ChilloutVR never gives a player's hand collider to their own cloth
-(`CVRDynamicBoneManager.UpdateComponents` skips a matching player id), so converted hair ignored
-its owner's hands. Each such MagicaCloth2 cloth now lists a capsule on each hand. The capsule is built
-exactly like the one `ColliderTools.PlaceAvatarDynamicPhysicsCollider` adds: its size is the average
-distance from the hand to the five proximal finger bones, read from the client's IL. It sits on the hand
-itself, so the client finds it, shares it with other players and adds none of its own. A chain hanging
-from a hand, or starting inside one, is left out. Not done: fingers (Joe: "put a collider on the hand
-and call it a day") and DynamicBone, whose shared collider needs `enableInterCollision`, which nothing
-here can check.
-
-### 69. A plug longer than 0.49 m was invisible to a DPS socket at its tip. Joe, 2026-12-02. FIXED on dev 2026-12-03, Joe to check in game
-**Check:** re-bake a long plug, upload, and bring an old DPS prop to its tip: the prop reacts as the tip goes in.
-
-The tip light sat at the base with a fixed 0.4906 range, so a socket further up than that never got
-it. `TrackerRangeFor` steps the range up by tenths past the plug's length (digit 9 kept, stock
-0.4906 up to 0.49 m); the readers take digits 8 and 9 up to 5 m and nothing else past 0.5.
-Reproduced and fixed under `TipLightReachTest`. Left: YAPS sockets built before this ignore a
-light of 0.5 m or more, so a long plug opens them by contact only until they are rebuilt. The light's
-range and stated length are baked, so neither follows the wearer's scale in game.
-
 ### 56. In-game checks left by the items closed on 2026-11-18. Joe to check in game
 **Check:** each line below once in ChilloutVR (or VRChat where it says so); a failure becomes a new item.
 
