@@ -408,6 +408,11 @@ similar to the option on the animation input".
   1 (`YAPS Set <name>.anim`). `SocketOwnParametersTest` plays it through a real Animator: 0 before
   the range, 0.5 halfway, 1 past it, a moved range rebuilt, back on the contact at full range.
   Width names have no range: they stay in metres.
+- Width rescale (0 at a min width, 1 at a max): asked, then parked by the user the same day, "keep
+  it like this for now, i will need to test things anyway". Set From Pointer writes the pointer's
+  value as is, so the route if it comes back: the width contact writes a hidden synced width (32
+  bits per socket, since contacts fire on the wearer alone) and the animations layer ramps the
+  user's name between min and max, as it does a ranged depth name.
 - In game: a ranged parameter on the wearer and a remote copy (animated animator parameters are
   proven in Unity here, not yet in CVR).
 
