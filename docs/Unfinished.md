@@ -343,7 +343,7 @@ tip shows at the exit. The plug reads the exit from the atlas portal directory, 
 directory version bump: both avatars on the new version. Portals themselves are still unconfirmed in
 game; confirm them first.
 
-### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. SHIPPED in 5.0.6, follow-up for 5.0.7 BUILT on dev, in-game check owed
+### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. SHIPPED in 5.0.6, follow-up SHIPPED in 5.0.7, in-game check owed
 **Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1. A socket's *Width parameter* reads the plug's width (metres) while a 5.0.6 plug is in and 0 once it leaves, on the wearer and a remote copy.
 
 As relayed:
