@@ -333,6 +333,32 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. OPEN, waiting on Joe's go
+**Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1.
+
+As relayed:
+1. "The system always expects a scale of one", a warning would help.
+2. Building on top of the avatar's own controller is liked; wanted: a checkbox to build into a copy.
+3. The depth animation and its calculated values do not line up. Screenshot: one clip over 0.00 to
+   1.00 of full depth, *Full depth* 1 m.
+4. The same interface as the depth animations, to name a parameter of their own, to feed other
+   systems (a bulge, sounds).
+5. The same for the plug's width.
+
+Read so far, from the code only:
+- **1 and 3 look like one bug, not yet reproduced.** `YapsSocketReactions.EnsureTrigger` sizes the
+  depth trigger's `areaSize`/`areaOffset` in metres (`TriggerBox` from `ReachOf`), but the trigger sits
+  in the socket's frame and nothing divides by its `lossyScale`. Under a scaled root or bone the box
+  stretches, so depth 1 lands at reach × scale. `YapsPropBuilder` (213-235) already compensates.
+- The plug bake already warns about a scaled or turned scene root (`YapsBaker`, about line 157), but
+  only in the report.
+- 4 is small: one trigger already feeds several names from one depth (`EnsureTrigger`'s `also`).
+- 5 has no route today: a contact reports only the tip's position. Options: an extra pointer on each
+  plug typed by width band, one trigger per band on the socket (synced, banded, YAPS plugs only); or a
+  texture-parser readout from the atlas (exact, much bigger).
+- 2: the reactions write into the avatar's base controller and the generated one in place
+  (`Controllers`). A copy has to be made once and reused by every rebuild.
+
 ### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day, cleanup verified in game 2026-11-30; Joe to revisit
 **Verified 2026-11-30** by Joe on the plush (cleaned, prefab applied, uploaded). **Check was:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
 
