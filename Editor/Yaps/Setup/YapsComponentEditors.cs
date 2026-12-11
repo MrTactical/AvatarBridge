@@ -729,31 +729,66 @@ namespace AvatarBridge
             }).StartingIn(700);
         }
 
-        // One row per name: typed, committed on Enter or leaving the field.
-        void NameRows(VisualElement parent, SerializedObject so, SerializedProperty list, string label, System.Reflection.FieldInfo field)
+        // One row per name: typed, committed on Enter or leaving the field. Depth
+        // names carry a part of full depth, as a clip does.
+        void NameRows(VisualElement parent, SerializedObject so, SerializedProperty list, string label,
+            System.Reflection.FieldInfo field, YapsSocket socket, SerializedProperty ranges = null)
         {
             string help = field?.GetCustomAttributes(typeof(TooltipAttribute), false).OfType<TooltipAttribute>().FirstOrDefault()?.tooltip;
             for (int i = 0; i < list.arraySize; i++)
             {
                 int index = i;
+                var stage = YapsInspectorStyle.Stage(parent);
+                string was = list.GetArrayElementAtIndex(i).stringValue;
                 var name = new TextField(label) { isDelayed = true, tooltip = help };
                 name.BindProperty(list.GetArrayElementAtIndex(i));
                 name.AddToClassList("ab-field");
                 name.AddToClassList("ab-grow");
-                name.RegisterValueChangedCallback(_ => RebuildLater());
-                parent.Add(BridgeElements.Row(name, BridgeElements.Btn("Remove", () =>
+                // Binding a new row sends a change to the name it already had; rebuilding
+                // on that made a new row that did the same, forever.
+                name.RegisterValueChangedCallback(e => { if (e.newValue != was) RebuildLater(); });
+                stage.Add(BridgeElements.Row(name, BridgeElements.Btn("Remove", () =>
                 {
                     list.DeleteArrayElementAtIndex(index);
+                    if (ranges != null && index < ranges.arraySize) ranges.DeleteArrayElementAtIndex(index);
                     so.ApplyModifiedProperties();
                     RebuildLater();
                 }, "Takes this name out. Build the socket to take it out of the controller.", ButtonKind.Danger)));
+                if (ranges == null) continue;
+
+                var r = index < ranges.arraySize ? ranges.GetArrayElementAtIndex(index).vector2Value : new Vector2(0f, 1f);
+                var range = YapsInspectorStyle.Range(null, r.x, r.y);
+                var readout = BridgeElements.Hint(RangeText(r.x, r.y));
+                range.RegisterValueChangedCallback(e =>
+                {
+                    // Older sockets have names without ranges: those are all of full depth.
+                    while (ranges.arraySize <= index)
+                    {
+                        ranges.arraySize++;
+                        ranges.GetArrayElementAtIndex(ranges.arraySize - 1).vector2Value = new Vector2(0f, 1f);
+                    }
+                    var v = new Vector2(e.newValue.x, Mathf.Max(e.newValue.x + 0.01f, e.newValue.y));
+                    ranges.GetArrayElementAtIndex(index).vector2Value = v;
+                    so.ApplyModifiedProperties();
+                    readout.text = RangeText(v.x, v.y);
+                    OwnChanged(socket);
+                });
+                stage.Add(range);
+                stage.Add(readout);
             }
         }
 
-        void AddName(SerializedObject so, SerializedProperty list)
+        static string RangeText(float from, float to) => $"0 → 1 over {from:0.00} → {to:0.00} of full depth";
+
+        void AddName(SerializedObject so, SerializedProperty list, SerializedProperty ranges = null)
         {
             list.arraySize++;
             list.GetArrayElementAtIndex(list.arraySize - 1).stringValue = "";
+            if (ranges != null)
+            {
+                ranges.arraySize = list.arraySize;
+                ranges.GetArrayElementAtIndex(list.arraySize - 1).vector2Value = new Vector2(0f, 1f);
+            }
             so.ApplyModifiedProperties();
             RebuildLater();
         }
@@ -1098,7 +1133,7 @@ namespace AvatarBridge
             var plays = new BridgeElements.Card("Plays as a plug goes in");
             plays.Body.Add(BridgeElements.Hint(
                 $"Your own clips, each blended in over its own depth range, and parameters of your own for other systems: " +
-                $"depth 0 to 1, width in metres. Full depth is {YapsSocketReactions.ReachOf(socket):0.00} m in.",
+                $"depth 0 to 1 over its own range, width in metres. Full depth is {YapsSocketReactions.ReachOf(socket):0.00} m in.",
                 "Write defaults are on in their layer, so animate only what nothing else on the avatar animates."));
             for (int i = 0; i < animsProp.arraySize; i++)
             {
@@ -1142,9 +1177,10 @@ namespace AvatarBridge
             }
             // Names for other systems: the same depth, and the plug's width.
             var depthNames = so.FindProperty("depthParameters");
+            var depthRanges = so.FindProperty("depthParameterRanges");
             var widthNames = so.FindProperty("widthParameters");
-            NameRows(plays.Body, so, depthNames, "Depth parameter", type.GetField("depthParameters"));
-            NameRows(plays.Body, so, widthNames, "Width parameter", type.GetField("widthParameters"));
+            NameRows(plays.Body, so, depthNames, "Depth parameter", type.GetField("depthParameters"), socket, depthRanges);
+            NameRows(plays.Body, so, widthNames, "Width parameter", type.GetField("widthParameters"), socket);
             // The shapes card shows this only for the contact route, and
             // animations always take it.
             if (animsProp.arraySize + depthNames.arraySize + widthNames.arraySize > 0 && !(contactRoute && shapesProp.arraySize > 0))
@@ -1163,7 +1199,7 @@ namespace AvatarBridge
                 row.FindPropertyRelative("fadeOver").floatValue = 0.3f;
                 so.ApplyModifiedProperties();
                 RebuildLater();
-            }), BridgeElements.TextLink("+ Add a depth parameter", () => AddName(so, depthNames)),
+            }), BridgeElements.TextLink("+ Add a depth parameter", () => AddName(so, depthNames, depthRanges)),
                 BridgeElements.TextLink("+ Add a width parameter", () => AddName(so, widthNames))));
             body.Add(plays);
 
