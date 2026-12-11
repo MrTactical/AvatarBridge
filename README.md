@@ -851,6 +851,7 @@ do not work.
 | Converted socket, depth reactions on the body | 0 bits by default | The wearer only |
 | The same, with **Show the avatar's OWN depth animations to other players** ticked | 32 bits per socket | Everyone |
 | Socket built in the YAPS tool, with body-mesh shapes or depth clips | 32 bits per socket, always | Everyone |
+| A socket's **Depth parameter** or **Width parameter** of your own | 32 bits each; 0 for a name starting with `#` | Everyone; the wearer only for `#` |
 | Socket with a mesh of its own (opens in its shader) | 0 bits | Everyone |
 
 YAPS builds no contact receivers for the bend. Socket toggles and modes stay synced, since those
@@ -917,6 +918,13 @@ ChilloutVR restores a saved profile by parameter name.
    lacks. Add what is missing.
 3. **Build.** Press **Bake every plug and verify**. It bakes every plug, builds every socket and
    checks the result. It is safe to run again, and it is the last step before every upload.
+   **Build into a copy of the controller** (off by default) copies the avatar's Base Controller into
+   `Assets/YAPS/Generated` before the first build and sets the copy as the Base Controller, so YAPS
+   never edits your controller file. Later builds use the copy. To start again from yours, set it
+   back and build. Clips that resize a plug still get the plug's size curves, as they do without it.
+
+Step 2 warns when the avatar's root is rotated or scaled in the scene. A plug bake measures the mesh
+where it stands, so reset the root's rotation to zero and its scale to one, bake, then set it back.
 
 **Row buttons (step 2)**
 
@@ -1060,14 +1068,20 @@ A socket is a **YAPS Socket** component on an object whose +Z points the way a p
 | **Portal exit** | What it is | Holes only. See [Portals](#portals) |
 | **Tags** | What it is | Words saying what the socket is. See [Tags](#tags) |
 | **Mesh** and its shapes | Opens as a plug goes in | The mesh whose shapes open, and up to sixteen of them, each over its own depth range. Several can share a depth. *None: bend plugs, play no shape* takes it all out at the next build |
-| **Full depth (m)** | Opens as a plug goes in | Shown when the shapes open through a contact. How far in counts as fully open. At 0 it takes the longest baked plug on the avatar |
+| **Full depth (m)** | Opens as a plug goes in | Shown when the shapes open through a contact, and beside clips or parameters of your own. How far in counts as fully open, in metres at any avatar scale. At 0 it takes the longest baked plug on the avatar |
 | Clips | Plays as a plug goes in | Your own animation clips, each blended in over its own depth range. The layer has Write Defaults on, so animate only what nothing else on the avatar animates |
+| **Depth parameter** | Plays as a plug goes in | A Float of your own fed the same depth, 0 at the opening to 1 at *Full depth*, for other systems such as a bulge or sounds. Add as many as you like |
+| **Width parameter** | Plays as a plug goes in | A Float of your own fed the width of the plug in the socket, in metres at its widest, while its tip is between the opening and *Full depth*; 0 otherwise. Reads plugs baked with YAPS 5.0.6 or later with their pointers on (the default); the width is the plug as uploaded |
 | **In-game readout** | See it work | A debug strip in game. Off by default. See [Testing it](#testing-it) |
 | **Emit marker lights** | Advanced | Untick to keep the socket out of the **Marker lights** dropdown. A YAPS plug still finds it through the atlas |
 
 - A mesh of the socket's own, with its origin at the entrance, opens in its shader: no sync cost,
   and everyone sees it. Any other mesh, the body as a rule, opens through a contact and a synced
   depth parameter (32 bits per socket, shared with the clips). The card says which.
+- Your own parameters go into the controller as Floats under the exact names you type. A name
+  starting with `#` stays on the wearer, free; any other syncs at 32 bits. Take a name off the list
+  and build, and it leaves the controller if YAPS added it, no layer reads it and no other socket
+  lists it. A parameter that was there before stays.
 - Once built, **How it opens** shows the baked shape ranges and edits them on the material.
 - **Build this socket** appears at the top whenever part of the socket is unbuilt. It is for one
   change on a finished avatar. **Bake every plug and verify** still does the lot and checks it.
@@ -1126,7 +1140,7 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 | How it moves | *Motion inside a socket* | A stroke along the shaft |
 | How it moves | *The bend toward a socket* | How the shaft arrives |
 | How it moves | *Past the opening* | Taper past a hole, and carrying on through a ring |
-| Sockets | *How sockets find it* | The tip light DPS sockets read, the pointers TPS and SPS sockets read, and **Toy Mod Length** |
+| Sockets | *How sockets find it* | The tip light DPS sockets read, the pointers TPS and SPS sockets read (and the width a YAPS socket reads), and **Toy Mod Length** |
 | Sockets | *Which sockets it answers* | **Answers** and **Refuses**. See [Tags](#tags) |
 | Sockets | *Your own sockets* | A tick per socket on the avatar. Shown only when the avatar wears sockets |
 | Bake | **Bake** (**Re-bake** once baked), **Remove this plug** | Bake measures the mesh and patches its shader |
@@ -2995,7 +3009,8 @@ it. If it does nothing in game, check:
 - **It does nothing in editor Play mode.** It is the game's contact. Use Preview or Test depth on
   the socket, or drive `YAPS/<socket>/Depth` by hand in the Animator window.
 - **Stages open too early or too late.** Depth is measured in metres. The socket's *Full depth (m)*
-  is the dial; at 0 it takes the longest baked plug on the avatar.
+  is the dial; at 0 it takes the longest baked plug on the avatar. A socket built before 5.0.6 on
+  an avatar whose root is scaled measured that scale too: build it again.
 
 **Only the wearer sees it move:**
 

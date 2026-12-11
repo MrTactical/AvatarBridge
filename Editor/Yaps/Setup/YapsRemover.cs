@@ -14,7 +14,7 @@ namespace AvatarBridge
     public static class YapsRemover
     {
         // Objects the toolkit puts under a plug or a socket, by name.
-        static readonly string[] OwnChildren = { "YAPS Markers", "YAPS Depth", "YAPS Lights", "YAPS Pointers", "YAPS Atlas" };
+        static readonly string[] OwnChildren = { "YAPS Markers", "YAPS Depth", YapsSocketReactions.WidthHostName, "YAPS Lights", "YAPS Pointers", "YAPS Atlas" };
 
         // The material curves Bake writes into the avatar's own clips.
         static readonly string[] WiredProperties =
@@ -171,6 +171,7 @@ namespace AvatarBridge
             // parameter still read by the other layer, or never reached it.
             RemoveIfUnused(controllers, YapsSocketReactions.LegacyParameter(socket));
             if (!string.IsNullOrEmpty(socket.builtParameter)) RemoveIfUnused(controllers, socket.builtParameter);
+            foreach (string own in socket.addedParameters.ToList()) YapsSocketReactions.DropOwnParameter(socket, controllers, own);
 
             // The socket's toggle, and the menu animator without it.
             if (avatar != null)

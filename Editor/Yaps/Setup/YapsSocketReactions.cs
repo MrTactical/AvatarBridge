@@ -15,6 +15,12 @@ namespace AvatarBridge
     public static class YapsSocketReactions
     {
         const string HostName = "YAPS Depth";
+        public const string WidthHostName = "YAPS Width";
+
+        // A YAPS plug's tip, carrying its width as the pointer's value. Its own
+        // type: the TPS width pointer sits at the base, so it only reaches a
+        // socket's box once the plug is all the way in.
+        public const string WidthType = "YAPS_Pen_Width";
 
         // The plug tips a socket answers to. VRCFury's variants included.
         static readonly string[] TipTypes =
@@ -67,6 +73,12 @@ namespace AvatarBridge
             if (avatar == null || animator == null)
             {
                 failure = $"✗ {socket.name}: it needs a CVRAvatar and an Animator above the socket";
+                return null;
+            }
+            // Every writer comes through here, the inspector's own rebuilds included.
+            if (YapsNativeBuilder.CopyBaseController(avatar)?.StartsWith("✗") == true)
+            {
+                failure = $"✗ {socket.name}: the option to build into a copy is on, and the copy failed";
                 return null;
             }
             var controllers = YapsOwner.Targets(avatar)
@@ -289,14 +301,21 @@ namespace AvatarBridge
         }
 
         // The trigger's box, in the socket's frame: from the socket plane
-        // to the reach behind it, the reach wide.
+        // to the reach behind it, the reach wide. In the socket's own units:
+        // the game scales the box with the object, so metres on a scaled
+        // avatar put depth 1 at reach x scale.
         public static void TriggerBox(YapsSocket socket, out Vector3 offset, out Vector3 size)
         {
             float reach = ReachOf(socket);
             float wide = Mathf.Max(reach, 0.15f);
-            offset = new Vector3(0f, 0f, -reach * 0.5f);
-            size = new Vector3(wide, wide, reach);
+            var t = socket.transform;
+            var unit = new Vector3(Metres(t, Vector3.right), Metres(t, Vector3.up), Metres(t, Vector3.forward));
+            offset = new Vector3(0f, 0f, -reach * 0.5f / unit.z);
+            size = new Vector3(wide / unit.x, wide / unit.y, reach / unit.z);
         }
+
+        // World length of one local unit along an axis.
+        public static float Metres(Transform t, Vector3 axis) => Mathf.Max(t.TransformVector(axis).magnitude, 1e-6f);
 
         // The controllers a socket's avatar plays: the uploaded one and its
         // base, and the animator's own, where older builds wrote.
@@ -354,7 +373,7 @@ namespace AvatarBridge
                     if (!done.Contains(line)) done.Add(line);
                 }
                 if (played) continue;
-                foreach (string parameter in names)
+                foreach (string parameter in names.Except(Own(socket.builtDepthParameters)))
                 {
                     if (YapsRemover.ParameterUsed(controller, parameter)) continue;
                     var p = controller.parameters.FirstOrDefault(x => x.name == parameter);
@@ -423,11 +442,14 @@ namespace AvatarBridge
             var host = socket.transform.Find(HostName);
             if (host == null) return null;
             var names = NamesOf(socket, host);
-            if (controllers.Any(c => names.Any(n => YapsRemover.ParameterUsed(c, n))))
+            var own = Own(socket.builtDepthParameters);
+            if (own.Count > 0 || controllers.Any(c => names.Any(n => YapsRemover.ParameterUsed(c, n))))
             {
                 var written = Written(host);
-                var read = written.Where(n => names.Contains(n) && controllers.Any(c => YapsRemover.ParameterUsed(c, n))).ToList();
-                if (read.Count > 0 && read.Count < written.Count) EnsureTrigger(socket, read[0], read.Skip(1));
+                var read = written.Where(n => !own.Contains(n) && names.Contains(n)
+                                              && controllers.Any(c => YapsRemover.ParameterUsed(c, n))).ToList();
+                var want = read.Concat(own).Distinct().ToList();
+                if (want.Count > 0 && !(want.Count == written.Count && want.All(written.Contains))) EnsureTrigger(socket, null, read);
                 return null;
             }
             Undo.DestroyObjectImmediate(host.gameObject);
@@ -593,11 +615,15 @@ namespace AvatarBridge
             return parameter;
         }
 
-        // One stay and one exit task per name, all fed the same depth.
+        // One stay and one exit task per name, all fed the same depth. The
+        // socket's own names, as last built, always ride along.
         static void EnsureTrigger(YapsSocket socket, string parameter, IEnumerable<string> also = null)
         {
-            var names = new[] { parameter }.Concat(also ?? Enumerable.Empty<string>())
+            var names = new[] { parameter }.Concat(also ?? Enumerable.Empty<string>()).Concat(Own(socket.builtDepthParameters))
                 .Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+            // The width contact keeps the same box.
+            var width = socket.transform.Find(WidthHostName);
+            if (width != null) EnsureWidthTrigger(socket, Written(width));
             TriggerBox(socket, out var offset, out var size);
             var old = socket.transform.Find(HostName);
             if (old != null)
@@ -630,6 +656,140 @@ namespace AvatarBridge
                     settingName = name,
                     minValue = 0f,
                     maxValue = 1f,
+                });
+                trigger.exitTasks.Add(new CVRAdvancedAvatarSettingsTriggerTask
+                {
+                    updateMethod = CVRAdvancedAvatarSettingsTriggerTask.UpdateMethod.Override,
+                    settingName = name,
+                    settingValue = 0f,
+                });
+            }
+        }
+
+        // Names as typed, minus blanks and repeats. Never rewritten: another
+        // system already reads them by that exact name.
+        internal static List<string> Own(List<string> names) =>
+            (names ?? new List<string>()).Select(n => n?.Trim()).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+
+        // Whether the socket's own parameters differ from what the last build made.
+        public static bool OwnParametersUnbuilt(YapsSocket socket) =>
+            socket != null && (!Own(socket.depthParameters).SequenceEqual(Own(socket.builtDepthParameters))
+                               || !Own(socket.widthParameters).Except(Own(socket.depthParameters))
+                                   .SequenceEqual(Own(socket.builtWidthParameters)));
+
+        // The socket's own parameters: more names fed the depth, and names fed
+        // the width of the plug in it. Null when there are none and none were built.
+        public static string BuildOwnParameters(YapsSocket socket)
+        {
+            if (socket == null) return null;
+            var depth = Own(socket.depthParameters);
+            var width = Own(socket.widthParameters).Except(depth).ToList();
+            var wanted = depth.Concat(width).ToList();
+            var built = Own(socket.builtDepthParameters).Concat(Own(socket.builtWidthParameters)).Distinct().ToList();
+            var stale = built.Except(wanted).ToList();
+            if (wanted.Count == 0 && stale.Count == 0 && socket.transform.Find(WidthHostName) == null) return null;
+            var controllers = Targets(socket, out _, out var avatar, out string failure);
+            if (controllers == null) return failure;
+
+            Undo.RecordObject(socket, "YAPS socket parameters");
+            var notFloat = new List<string>();
+            foreach (string name in wanted)
+            {
+                if (controllers.All(c => c.parameters.All(p => p.name != name)) && !socket.addedParameters.Contains(name))
+                    socket.addedParameters.Add(name);
+                foreach (var controller in controllers)
+                {
+                    var have = controller.parameters.FirstOrDefault(p => p.name == name);
+                    if (have == null) controller.AddParameter(name, AnimatorControllerParameterType.Float);
+                    else if (have.type != AnimatorControllerParameterType.Float && !notFloat.Contains(name)) notFloat.Add(name);
+                }
+            }
+            foreach (string name in stale) DropOwnParameter(socket, controllers, name);
+            foreach (var controller in controllers) EditorUtility.SetDirty(controller);
+
+            // Recorded before the contacts, which write what was built. The depth
+            // contact keeps what the rest of the build wrote into it.
+            socket.builtDepthParameters = depth;
+            socket.builtWidthParameters = width;
+            EditorUtility.SetDirty(socket);
+            var host = socket.transform.Find(HostName);
+            var keep = Written(host).Where(n => !built.Contains(n) && !wanted.Contains(n)).ToList();
+            if (keep.Count + depth.Count > 0) EnsureTrigger(socket, null, keep);
+            else if (host != null) Undo.DestroyObjectImmediate(host.gameObject);
+            EnsureWidthTrigger(socket, width);
+            AssetDatabase.SaveAssets();
+
+            string label = YapsToggles.LabelFor(socket);
+            if (wanted.Count == 0) return $"✓ {label}: your own parameters taken out";
+            var parts = new List<string>();
+            if (depth.Count > 0) parts.Add($"the depth also goes to {string.Join(", ", depth)}");
+            if (width.Count > 0) parts.Add($"the plug's width goes to {string.Join(", ", width)}");
+            int synced = wanted.Count(n => !n.StartsWith("#"));
+            string note = $"✓ {label}: {string.Join("; ", parts)}" +
+                          (synced > 0 ? $" ({synced * 32} synced bits{SyncRoom(avatar)})" : " (local, no sync cost)");
+            if (notFloat.Count > 0)
+                note += $"; ⚠ {string.Join(", ", notFloat)} {(notFloat.Count == 1 ? "is" : "are")} not a Float in the controller, " +
+                        "so it reads only whole numbers: make it a Float";
+            return note;
+        }
+
+        // Out of the controllers only if this socket added it, no layer reads
+        // it and no other socket lists it: the name may be the author's own,
+        // read by something outside the animator.
+        internal static void DropOwnParameter(YapsSocket socket, List<AnimatorController> controllers, string name)
+        {
+            if (!socket.addedParameters.Contains(name)) return;
+            socket.addedParameters.Remove(name);
+            var avatar = socket.GetComponentInParent<CVRAvatar>(true);
+            var top = avatar != null ? avatar.transform : socket.transform.root;
+            if (top.GetComponentsInChildren<YapsSocket>(true).Any(s => s != socket
+                    && (Own(s.depthParameters).Contains(name) || Own(s.widthParameters).Contains(name)
+                        || s.builtDepthParameters.Contains(name) || s.builtWidthParameters.Contains(name))))
+                return;
+            foreach (var controller in controllers)
+            {
+                var p = controller.parameters.FirstOrDefault(x => x.name == name);
+                if (p != null && !YapsRemover.ParameterUsed(controller, name)) controller.RemoveParameter(p);
+            }
+        }
+
+        // Set From Pointer: a YAPS plug's tip carries its width in metres, read
+        // while it is in the box and 0 once it leaves.
+        static void EnsureWidthTrigger(YapsSocket socket, List<string> names)
+        {
+            var old = socket.transform.Find(WidthHostName);
+            if (names.Count == 0)
+            {
+                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+                return;
+            }
+            TriggerBox(socket, out var offset, out var size);
+            if (old != null)
+            {
+                var have = old.GetComponent<CVRAdvancedAvatarSettingsTrigger>();
+                if (have != null && have.stayTasks.Select(t => t.settingName).SequenceEqual(names)
+                    && have.stayTasks.All(t => t.updateMethod == CVRAdvancedAvatarSettingsTriggerTaskStay.UpdateMethod.SetFromPointer)
+                    && have.allowedTypes != null && have.allowedTypes.SequenceEqual(new[] { WidthType })
+                    && have.areaSize == size && have.areaOffset == offset)
+                    return;
+                Undo.DestroyObjectImmediate(old.gameObject);
+            }
+            var host = new GameObject(WidthHostName);
+            Undo.RegisterCreatedObjectUndo(host, "YAPS socket parameters");
+            host.transform.SetParent(socket.transform, false);
+            var trigger = host.AddComponent<CVRAdvancedAvatarSettingsTrigger>();
+            trigger.useAdvancedTrigger = true;
+            trigger.isLocalInteractable = true;
+            trigger.isNetworkInteractable = true;
+            trigger.allowedTypes = new[] { WidthType };
+            trigger.areaSize = size;
+            trigger.areaOffset = offset;
+            foreach (string name in names)
+            {
+                trigger.stayTasks.Add(new CVRAdvancedAvatarSettingsTriggerTaskStay
+                {
+                    updateMethod = CVRAdvancedAvatarSettingsTriggerTaskStay.UpdateMethod.SetFromPointer,
+                    settingName = name,
                 });
                 trigger.exitTasks.Add(new CVRAdvancedAvatarSettingsTriggerTask
                 {

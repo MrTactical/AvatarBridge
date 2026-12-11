@@ -152,18 +152,9 @@ namespace AvatarBridge
                 return null;
             }
 
-            // Measured in the scene as it stands: a turned or scaled root bakes
-            // that into every position, and the shader assumes neither.
             var sceneRoot = renderer.transform.root;
-            if (sceneRoot != null
-                && (Quaternion.Angle(sceneRoot.rotation, Quaternion.identity) > 1f
-                    || (sceneRoot.lossyScale - Vector3.one).magnitude > 0.01f))
-            {
-                report?.Warning(Category, $"\"{sceneRoot.name}\" is rotated or scaled in the scene",
-                    "The plug bake measures the mesh where it stands, so that rotation or scale " +
-                    "is baked in. Reset the root's rotation to zero and its scale to one before " +
-                    "baking, then move it back afterwards.");
-            }
+            if (TurnedOrScaled(sceneRoot))
+                report?.Warning(Category, $"\"{sceneRoot.name}\" is rotated or scaled in the scene", TurnedOrScaledWhy);
 
             // Frame from the mesh, not the plug root. A plain mesh uses its
             // object's origin and +Z: no bones to recover a frame from.
@@ -704,6 +695,16 @@ namespace AvatarBridge
 
         // The property a plug's own toggle animates on a mesh: the second plug has its own.
         public static string SwitchName(string name, int lane) => lane > 0 ? name + "2" : name;
+
+        // Measured in the scene as it stands: a turned or scaled root bakes
+        // that into every position, and the shader assumes neither.
+        public static bool TurnedOrScaled(Transform root) =>
+            root != null && (Quaternion.Angle(root.rotation, Quaternion.identity) > 1f
+                             || (root.lossyScale - Vector3.one).magnitude > 0.01f);
+
+        public const string TurnedOrScaledWhy =
+            "The plug bake measures the mesh where it stands, so that rotation or scale is baked in. " +
+            "Reset the root's rotation to zero and its scale to one before baking, then set it back afterwards.";
 
         // The lane a plug's material was given; 0 for a lone plug and for any build before lanes.
         public static int LaneOf(Material m) =>

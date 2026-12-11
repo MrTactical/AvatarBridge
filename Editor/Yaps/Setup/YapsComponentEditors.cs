@@ -648,7 +648,8 @@ namespace AvatarBridge
                 float depth;
                 if (own)
                 {
-                    depth = -local.z / Mathf.Max(length, 0.01f);
+                    // Metres, as the plug's length is.
+                    depth = -local.z * YapsSocketReactions.Metres(at, Vector3.forward) / Mathf.Max(length, 0.01f);
                     // More than a plug length short of the plane: not about.
                     if (depth < -1f) continue;
                 }
@@ -676,6 +677,7 @@ namespace AvatarBridge
         VisualElement _root;
         IVisualElementScheduledItem _reactionRefresh;
         IVisualElementScheduledItem _animationRefresh;
+        IVisualElementScheduledItem _ownRefresh;
 
         // Ticks the preview on every scene repaint while selected.
         void OnSceneGUI()
@@ -714,6 +716,46 @@ namespace AvatarBridge
             {
                 if (socket != null) YapsSocketReactions.BuildAnimations(socket);
             }).StartingIn(700);
+        }
+
+        // A built socket rewires its own parameters once a full depth edit settles.
+        void OwnChanged(YapsSocket socket)
+        {
+            _ownRefresh?.Pause();
+            if (socket.builtDepthParameters.Count + socket.builtWidthParameters.Count == 0) return;
+            _ownRefresh = _root.schedule.Execute(() =>
+            {
+                if (socket != null) YapsSocketReactions.BuildOwnParameters(socket);
+            }).StartingIn(700);
+        }
+
+        // One row per name: typed, committed on Enter or leaving the field.
+        void NameRows(VisualElement parent, SerializedObject so, SerializedProperty list, string label, System.Reflection.FieldInfo field)
+        {
+            string help = field?.GetCustomAttributes(typeof(TooltipAttribute), false).OfType<TooltipAttribute>().FirstOrDefault()?.tooltip;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                int index = i;
+                var name = new TextField(label) { isDelayed = true, tooltip = help };
+                name.BindProperty(list.GetArrayElementAtIndex(i));
+                name.AddToClassList("ab-field");
+                name.AddToClassList("ab-grow");
+                name.RegisterValueChangedCallback(_ => RebuildLater());
+                parent.Add(BridgeElements.Row(name, BridgeElements.Btn("Remove", () =>
+                {
+                    list.DeleteArrayElementAtIndex(index);
+                    so.ApplyModifiedProperties();
+                    RebuildLater();
+                }, "Takes this name out. Build the socket to take it out of the controller.", ButtonKind.Danger)));
+            }
+        }
+
+        void AddName(SerializedObject so, SerializedProperty list)
+        {
+            list.arraySize++;
+            list.GetArrayElementAtIndex(list.arraySize - 1).stringValue = "";
+            so.ApplyModifiedProperties();
+            RebuildLater();
         }
 
         // The test slider, if it is up, shows the edited stages at once.
@@ -824,6 +866,8 @@ namespace AvatarBridge
                     ? "Not built yet: its shapes do nothing in game."
                 : socket.depthAnimations.Any(a => a != null && a.clip != null) && !YapsSocketReactions.AnimationsExist(socket)
                     ? "Not built yet: its animations play nothing in game."
+                : YapsSocketReactions.OwnParametersUnbuilt(socket)
+                    ? "Not built yet: your own parameters are not wired in."
                 : null;
             if (unbuilt != null)
             {
@@ -1053,7 +1097,8 @@ namespace AvatarBridge
             var animsProp = so.FindProperty("depthAnimations");
             var plays = new BridgeElements.Card("Plays as a plug goes in");
             plays.Body.Add(BridgeElements.Hint(
-                $"Your own clips, each blended in over its own depth range. Full depth is {YapsSocketReactions.ReachOf(socket):0.00} m in.",
+                $"Your own clips, each blended in over its own depth range, and parameters of your own for other systems: " +
+                $"depth 0 to 1, width in metres. Full depth is {YapsSocketReactions.ReachOf(socket):0.00} m in.",
                 "Write defaults are on in their layer, so animate only what nothing else on the avatar animates."));
             for (int i = 0; i < animsProp.arraySize; i++)
             {
@@ -1095,13 +1140,18 @@ namespace AvatarBridge
                 stage.Add(range);
                 stage.Add(readout);
             }
+            // Names for other systems: the same depth, and the plug's width.
+            var depthNames = so.FindProperty("depthParameters");
+            var widthNames = so.FindProperty("widthParameters");
+            NameRows(plays.Body, so, depthNames, "Depth parameter", type.GetField("depthParameters"));
+            NameRows(plays.Body, so, widthNames, "Width parameter", type.GetField("widthParameters"));
             // The shapes card shows this only for the contact route, and
             // animations always take it.
-            if (animsProp.arraySize > 0 && !(contactRoute && shapesProp.arraySize > 0))
+            if (animsProp.arraySize + depthNames.arraySize + widthNames.arraySize > 0 && !(contactRoute && shapesProp.arraySize > 0))
             {
                 var reachProp = so.FindProperty("depthReach");
                 var reachField = YapsInspectorStyle.Field(reachProp, type.GetField("depthReach"), "Full depth (m)");
-                reachField.TrackPropertyValue(reachProp, p => { AnimationsChanged(socket); RebuildLater(); });
+                reachField.TrackPropertyValue(reachProp, p => { AnimationsChanged(socket); OwnChanged(socket); RebuildLater(); });
                 plays.Body.Add(reachField);
             }
             plays.Body.Add(BridgeElements.ButtonRow(BridgeElements.TextLink("+ Add an animation", () =>
@@ -1113,7 +1163,8 @@ namespace AvatarBridge
                 row.FindPropertyRelative("fadeOver").floatValue = 0.3f;
                 so.ApplyModifiedProperties();
                 RebuildLater();
-            })));
+            }), BridgeElements.TextLink("+ Add a depth parameter", () => AddName(so, depthNames)),
+                BridgeElements.TextLink("+ Add a width parameter", () => AddName(so, widthNames))));
             body.Add(plays);
 
             // See it work.
@@ -1518,6 +1569,9 @@ namespace AvatarBridge
                         : $"Baked, but {lost.Count} of its materials no longer wear the YAPS shader, so the plug does not bend: {AvatarSurvey.Few(lost.Select(m => m.name))}.",
                     YapsNativeBuilder.LostShaderWhy + " Re-bake is at the bottom."));
             else if (!isBaked) body.Add(BridgeElements.Notice(Tone.Warn, "Not baked yet. Set up the mesh, then press Bake at the bottom."));
+            var sceneRoot = plug.transform.root;
+            if (YapsBaker.TurnedOrScaled(sceneRoot))
+                body.Add(BridgeElements.Notice(Tone.Warn, $"\"{sceneRoot.name}\" is rotated or scaled in the scene.", YapsBaker.TurnedOrScaledWhy));
 
             // Every knob is tagged with its system, and the filter shows one
             // system. Above every card, since it reaches all of them.

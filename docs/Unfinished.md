@@ -333,6 +333,66 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 73. Portal travel length: a hole that leads on only after a set depth. A user via Joe, 2026-12-11. OPEN, idea
+Asked: "if you link holes, does it instantly go to the other side? if so, i recommend a settable
+offset", for all-the-way-through play. Today it is near instant: the second copy leaves the exit by
+the depth past the entrance minus a cut band of `_YAPS_PortalSpan` x plug length
+(`yaps_deform.cginc`, the `viaPortal` block). A travel length would subtract once more before the
+tip shows at the exit. The plug reads the exit from the atlas portal directory, whose entry is full
+(key 28 bits + pose 72 in four pixels, `yaps_atlas.cginc`), so the length needs a new field and a
+directory version bump: both avatars on the new version. Portals themselves are still unconfirmed in
+game; confirm them first.
+
+### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. SHIPPED in 5.0.6, in-game check owed
+**Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1. A socket's *Width parameter* reads the plug's width (metres) while a 5.0.6 plug is in and 0 once it leaves, on the wearer and a remote copy.
+
+As relayed:
+1. "The system always expects a scale of one", a warning would help.
+2. Building on top of the avatar's own controller is liked; wanted: a checkbox to build into a copy.
+3. The depth animation and its calculated values do not line up. Screenshot: one clip over 0.00 to
+   1.00 of full depth, *Full depth* 1 m.
+4. The same interface as the depth animations, to name a parameter of their own, to feed other
+   systems (a bulge, sounds).
+5. The same for the plug's width.
+
+Done:
+- **1 and 3 were one bug, reproduced and fixed.** The depth trigger's box was sized in metres but lives
+  in the socket's scaled frame (NAK.Contacts scales `boxSize` by `lossyScale`), so depth 1 landed at
+  reach x scale. `TriggerBox` now divides by the socket's world unit per axis; the editor preview's
+  own-mesh depth reads metres too. `Dev/Tests/DepthTriggerScaleTest` (0.5, 1, 2 and a mixed scale)
+  failed 7 checks before, passes after.
+- The bake's scaled-or-turned-root warning is now also a notice in the YAPS window (step 2) and the
+  plug inspector (`YapsBaker.TurnedOrScaled`). The bake itself still bakes a scaled root in.
+- 4: `YapsSocket.depthParameters`, written by the same depth contact (`EnsureTrigger` always adds them).
+- 5: the plug's markers gain a `YAPS_Pen_Width` pointer at the tip whose `value` is 2 x the widest
+  radius (only with the plug's pointers on); the socket gets a second contact, `YAPS Width`, with
+  **Set From Pointer** stay tasks per `widthParameters` name and an Override 0 exit, in the depth
+  box, so it reads 0 once the tip is past Full depth. Static: a plug scaled in game still sends its
+  uploaded width. Plugs built before 5.0.6 send nothing until baked again.
+- Both in the *Plays as a plug goes in* card. `BuildOwnParameters` adds Floats to every target
+  controller and records `builtDepthParameters`/`builtWidthParameters`; every other path
+  (`EnsureTrigger` from Build, BuildAnimations, EnsureDepthChannel) wires only those, so a typed name
+  waits for its own build. A name taken off a list leaves the controller only if this socket added
+  it (`addedParameters`), no layer reads it and no other socket lists it; the Remover does the same.
+- 2: **Build into a copy of the controller** in the YAPS window's Build card, an EditorPrefs bool, off.
+  `CopyBaseController` runs at the start of Bake every plug and verify, Build this socket and a plug's
+  Bake, and inside `YapsSocketReactions.Targets` for the inspector's own rebuilds: the Base Controller
+  (and the Animator's, if the same) is swapped for a copy under `Assets/YAPS/Generated/<avatar>/`,
+  once. An override controller base is copied with the controller under it. Skipped while the
+  converter builds (`Converting`): its output is already a copy. The CCK-generated controller is
+  still written, as before, and a plug's size curves still go into the author's own clips.
+- A cold review (4 reviewers, each finding checked by a skeptic) confirmed 12 defects in the first
+  version, all fixed above: a name moved between the lists fed by both contacts, parameters that were
+  the author's own or another socket's deleted, typed names wired by other build paths, the unbuilt
+  notice missing a move, an override base or an inspector rebuild bypassing the copy, a conversion
+  copied, and three doc claims. Two claims were refuted.
+- `Dev/Tests/SocketOwnParametersTest` covers names in and out, a moved name, a parameter that was
+  there first, a shared name, a typed name on another path, the shared box, the copy (plain, override,
+  from a rebuild, not during a conversion) and the tip pointer with pointers on and off.
+
+Not done: the in-game check above. SetFromPointer is read from the decompiled client and the CCK
+enum, never seen in game.
+
 ### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day, cleanup verified in game 2026-11-30; Joe to revisit
 **Verified 2026-11-30** by Joe on the plush (cleaned, prefab applied, uploaded). **Check was:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
 

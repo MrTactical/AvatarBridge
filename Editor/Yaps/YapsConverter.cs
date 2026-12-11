@@ -1244,7 +1244,11 @@ namespace AvatarBridge
             // Beside SPS, only what it left. Build rebuilds every plug and socket, which would
             // rename the SPS sockets and remake reactions they keep exactly as authored.
             var only = SpsConverted ? legacy.Where(f => f.Root != null).Select(f => f.Root).ToList() : null;
-            var lines = YapsNativeBuilder.BuildAvatar(ctx.Target, out string headline, only);
+            List<string> lines;
+            string headline;
+            YapsNativeBuilder.Converting = true;
+            try { lines = YapsNativeBuilder.BuildAvatar(ctx.Target, out headline, only); }
+            finally { YapsNativeBuilder.Converting = false; }
             var bad = lines.Where(l => l.StartsWith("✗") || l.Contains("⚠")).ToList();
             var good = lines.Except(bad).Select(l => l.TrimStart('✓', ' ')).ToList();
             ctx.Report.Converted(Category, "Upgraded this avatar's older penetration setup to YAPS",

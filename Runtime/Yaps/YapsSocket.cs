@@ -53,6 +53,21 @@ namespace AvatarBridge.Yaps
             [Range(0.01f, 1f)] public float fadeOver = 0.3f;
         }
 
+        [Tooltip("Parameters of your own fed the same depth, 0 at the opening to 1 at full depth, for " +
+                 "other systems. A name starting with # stays on the wearer; any other syncs, 32 bits each.")]
+        public List<string> depthParameters = new List<string>();
+
+        [Tooltip("Parameters of your own fed the width of the plug in this socket, in metres, while its tip " +
+                 "is between the opening and full depth, else 0. Plugs baked with YAPS 5.0.6 or later, with " +
+                 "their pointers on. A name starting with # stays on the wearer; any other syncs, 32 bits each.")]
+        public List<string> widthParameters = new List<string>();
+
+        // What the last build wired, so a name taken off a list goes, and the
+        // names it had to add to the controller: only those are ever removed.
+        [HideInInspector] public List<string> builtDepthParameters = new List<string>();
+        [HideInInspector] public List<string> builtWidthParameters = new List<string>();
+        [HideInInspector] public List<string> addedParameters = new List<string>();
+
         [Header("Advanced")]
         [Range(0f, 1f), Tooltip("Overall strength of the shapes. 1 is as authored.")]
         public float shapePower = 1f;

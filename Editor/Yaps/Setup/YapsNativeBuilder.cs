@@ -783,6 +783,11 @@ namespace AvatarBridge
                 Add("Root (for older sockets)", "TPS_Pen_Root", Vector3.zero);
                 Add("Root", "SPSLL_Pen_Root", Vector3.zero);
                 Add("Width", "TPS_Pen_Width", new Vector3(Mathf.Max(radius, 0.005f), 0, 0));
+                // The width rides the pointer's value, at the tip so a socket reads it
+                // from the moment the plug enters.
+                if (!have.Contains(YapsSocketReactions.WidthType))
+                    YapsSocketBuilder.Pointer(m, "Width at the tip", YapsSocketReactions.WidthType,
+                        m.InverseTransformVector(m.rotation * new Vector3(0, 0, length))).value = 2f * Mathf.Max(radius, 0.005f);
             }
             if (m.childCount == 0) { Object.DestroyImmediate(go); return null; }
             return go;
@@ -928,6 +933,8 @@ namespace AvatarBridge
             var lines = new List<string>();
             if (socket == null) return lines;
             if (Playing) { lines.Add("✗ " + NotInPlayMode); return lines; }
+            string copied = CopyBaseController(socket.GetComponentInParent<CVRAvatar>(true));
+            if (copied != null) lines.Add(copied);
             Undo.RegisterFullObjectHierarchyUndo(socket.gameObject, "Build YAPS socket");
             string renamed = YapsToggles.RenameToLabel(socket, socket.GetComponentInParent<CVRAvatar>(true));
             if (renamed != null) lines.Add($"✓ {renamed}");
@@ -940,6 +947,8 @@ namespace AvatarBridge
             if (shapes != null) lines.Add(shapes);
             string played = YapsSocketReactions.BuildAnimations(socket);
             if (played != null) lines.Add(played);
+            string own = YapsSocketReactions.BuildOwnParameters(socket);
+            if (own != null) lines.Add(own);
             var avatar = socket.GetComponentInParent<CVRAvatar>(true);
             int before = YapsToggles.Edits;
             string toggled = YapsToggles.EnsureObjectToggle(socket.gameObject, avatar, YapsToggles.LabelFor(socket));
@@ -967,8 +976,10 @@ namespace AvatarBridge
         {
             if (Playing) return new Outcome { Message = NotInPlayMode };
             int before = YapsToggles.Edits;
-            var o = Bake(plug);
             var avatar = plug != null ? plug.GetComponentInParent<CVRAvatar>(true) : null;
+            string copied = CopyBaseController(avatar);
+            var o = Bake(plug);
+            if (copied != null) o.Notes.Add(copied);
             string menu = YapsToggles.RefreshMenuAnimator(avatar, before);
             if (menu != null) o.Notes.Add(menu);
             // The contact channel too, as the window's Build does, or the two
@@ -1225,6 +1236,8 @@ namespace AvatarBridge
             int plugsOk = 0, plugsTried = 0, socketsBuilt = 0;
             var lines = new List<string>();
             if (adopted > 0) lines.Add($"made {adopted} editable");
+            string copied = CopyBaseController(target != null ? target.GetComponent<CVRAvatar>() : null);
+            if (copied != null) lines.Add(copied);
             int edits = YapsToggles.Edits;
             foreach (var p in target.GetComponentsInChildren<YapsPlug>(true))
             {
@@ -1901,6 +1914,60 @@ namespace AvatarBridge
                     if (c != null && c.GetType().Name == "VRCAvatarDescriptor") return at;
             }
             return t.root;
+        }
+
+        // Off by default: YAPS builds into the avatar's own controller.
+        const string CopyPref = "AvatarBridge.Yaps.CopyController";
+        public static bool CopyController
+        {
+            get => EditorPrefs.GetBool(CopyPref, false);
+            set => EditorPrefs.SetBool(CopyPref, value);
+        }
+
+        // Set while the converter builds: its output is already a copy.
+        internal static bool Converting;
+
+        // With the option on, the Base Controller is swapped for a copy before
+        // anything writes, so the user's own file is never touched. Once: a
+        // controller already under the YAPS folder is the copy. An override
+        // controller is copied with the controller under it.
+        public static string CopyBaseController(CVRAvatar avatar)
+        {
+            if (!CopyController || Converting || avatar == null || avatar.avatarSettings == null) return null;
+            var based = avatar.avatarSettings.baseController;
+            var original = BridgeContext.Underlying(based);
+            if (original == null) return null;
+            string from = AssetDatabase.GetAssetPath(original);
+            if (string.IsNullOrEmpty(from) || from.StartsWith(OutputRoot + "/", System.StringComparison.Ordinal)) return null;
+            string dir = OutputRoot + "/" + Sanitise(avatar.name);
+            EnsureFolder(dir);
+            string to = AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Sanitise(original.name)} (YAPS).controller");
+            if (!AssetDatabase.CopyAsset(from, to)) return $"✗ could not copy the Base Controller \"{original.name}\" to {to}";
+            var copy = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(to);
+            RuntimeAnimatorController wrapped = copy;
+            if (based is AnimatorOverrideController overrides)
+            {
+                string at = AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Sanitise(overrides.name)} (YAPS).overrideController");
+                if (!AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(overrides), at))
+                    return $"✗ could not copy the Base Controller \"{overrides.name}\" to {at}";
+                var copied = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(at);
+                copied.runtimeAnimatorController = copy;
+                EditorUtility.SetDirty(copied);
+                wrapped = copied;
+            }
+            Undo.RecordObject(avatar, "YAPS controller copy");
+            avatar.avatarSettings.baseController = wrapped;
+            EditorUtility.SetDirty(avatar);
+            // Without a generated controller the game runs the Animator's.
+            var animator = avatar.GetComponent<Animator>();
+            if (animator != null && (animator.runtimeAnimatorController == based || animator.runtimeAnimatorController == original))
+            {
+                Undo.RecordObject(animator, "YAPS controller copy");
+                animator.runtimeAnimatorController = animator.runtimeAnimatorController == based ? wrapped : copy;
+                EditorUtility.SetDirty(animator);
+            }
+            AssetDatabase.SaveAssets();
+            return $"✓ copied the Base Controller \"{based.name}\" into {dir} and built into the copy; your controller file is untouched";
         }
 
         internal static string Sanitise(string s)

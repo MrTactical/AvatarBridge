@@ -132,7 +132,7 @@ namespace AvatarBridge.Yaps
         [YapsFrom("DPS")]
         public bool toyModLength = true;
 
-        [Tooltip("The tip pointers TPS and SPS sockets read.")]
+        [Tooltip("The tip pointers TPS and SPS sockets read, and the width a YAPS socket reads.")]
         [YapsFrom("TPS · SPS")]
         public bool emitPointers = true;
 
