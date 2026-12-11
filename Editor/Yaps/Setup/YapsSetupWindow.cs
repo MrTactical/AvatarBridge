@@ -39,7 +39,7 @@ namespace AvatarBridge
         VisualElement _legacy;
         // Each action reports under its own button. Results never go through the scan summary,
         // which every rescan rewrites.
-        BridgeElements.NoticeBox _next, _oldBuild, _addStatus, _propStatus, _tidyStatus;
+        BridgeElements.NoticeBox _next, _oldBuild, _scaled, _addStatus, _propStatus, _tidyStatus;
         bool _oldBuildWarns;
         GameObject _oldBuildFor;
         Button _addHole, _addRing, _makePlug;
@@ -151,6 +151,9 @@ namespace AvatarBridge
             // Shown only on an avatar that still wears one.
             _oldBuild = BridgeElements.Notice(Tone.Warn, OldBuild, null, BridgeElements.Btn("Clean up leftovers", () => Tidy(_oldBuild)));
             have.Body.Add(_oldBuild);
+            _scaled = BridgeElements.Notice(Tone.Warn, "", YapsBaker.TurnedOrScaledWhy);
+            _scaled.Hide();
+            have.Body.Add(_scaled);
 
             have.Section("Add");
             _addHole = BridgeElements.Btn("Add a hole", () => AddSocket(YapsSocket.SocketKind.Hole));
@@ -174,6 +177,11 @@ namespace AvatarBridge
             var build = new BridgeElements.Card("Build").Step(3, 3);
             _build = new BridgeElements.PrimaryButton("Bake every plug and verify", BuildAll);
             build.Body.Add(_build);
+            build.Body.Add(BridgeElements.Bind("Build into a copy of the controller",
+                "Before the first build, copies the avatar's Base Controller into Assets/YAPS/Generated and sets " +
+                "the copy as the Base Controller, so YAPS never edits your controller file. Later builds use that " +
+                "copy. To start again from your own, set it back as the Base Controller and build.",
+                YapsNativeBuilder.CopyController, v => YapsNativeBuilder.CopyController = v));
             _buildCounts = BridgeElements.Hint("Nothing to build yet.");
             build.Body.Add(_buildCounts);
 
@@ -535,6 +543,9 @@ namespace AvatarBridge
             else if (_oldBuildWarns || _oldBuildFor != _target) _oldBuild?.Hide();
             _oldBuildWarns = old;
             _oldBuildFor = _target;
+            if (_target != null && YapsBaker.TurnedOrScaled(_target.transform.root))
+                _scaled?.Set($"\"{_target.transform.root.name}\" is rotated or scaled in the scene.", Tone.Warn);
+            else _scaled?.Hide();
             if (_target == null)
             {
                 // The notice below says it, so the faint line would only repeat it.

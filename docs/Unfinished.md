@@ -333,8 +333,8 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. OPEN, waiting on Joe's go
-**Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1.
+### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. BUILT on dev for 5.0.6, in-game check owed
+**Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1. A socket's *Width parameter* reads the plug's width (metres) while a 5.0.6 plug is in and 0 once it leaves, on the wearer and a remote copy.
 
 As relayed:
 1. "The system always expects a scale of one", a warning would help.
@@ -345,19 +345,43 @@ As relayed:
    systems (a bulge, sounds).
 5. The same for the plug's width.
 
-Read so far, from the code only:
-- **1 and 3 look like one bug, not yet reproduced.** `YapsSocketReactions.EnsureTrigger` sizes the
-  depth trigger's `areaSize`/`areaOffset` in metres (`TriggerBox` from `ReachOf`), but the trigger sits
-  in the socket's frame and nothing divides by its `lossyScale`. Under a scaled root or bone the box
-  stretches, so depth 1 lands at reach × scale. `YapsPropBuilder` (213-235) already compensates.
-- The plug bake already warns about a scaled or turned scene root (`YapsBaker`, about line 157), but
-  only in the report.
-- 4 is small: one trigger already feeds several names from one depth (`EnsureTrigger`'s `also`).
-- 5 has no route today: a contact reports only the tip's position. Options: an extra pointer on each
-  plug typed by width band, one trigger per band on the socket (synced, banded, YAPS plugs only); or a
-  texture-parser readout from the atlas (exact, much bigger).
-- 2: the reactions write into the avatar's base controller and the generated one in place
-  (`Controllers`). A copy has to be made once and reused by every rebuild.
+Done:
+- **1 and 3 were one bug, reproduced and fixed.** The depth trigger's box was sized in metres but lives
+  in the socket's scaled frame (NAK.Contacts scales `boxSize` by `lossyScale`), so depth 1 landed at
+  reach x scale. `TriggerBox` now divides by the socket's world unit per axis; the editor preview's
+  own-mesh depth reads metres too. `Dev/Tests/DepthTriggerScaleTest` (0.5, 1, 2 and a mixed scale)
+  failed 7 checks before, passes after.
+- The bake's scaled-or-turned-root warning is now also a notice in the YAPS window (step 2) and the
+  plug inspector (`YapsBaker.TurnedOrScaled`). The bake itself still bakes a scaled root in.
+- 4: `YapsSocket.depthParameters`, written by the same depth contact (`EnsureTrigger` always adds them).
+- 5: the plug's markers gain a `YAPS_Pen_Width` pointer at the tip whose `value` is 2 x the widest
+  radius (only with the plug's pointers on); the socket gets a second contact, `YAPS Width`, with
+  **Set From Pointer** stay tasks per `widthParameters` name and an Override 0 exit, in the depth
+  box, so it reads 0 once the tip is past Full depth. Static: a plug scaled in game still sends its
+  uploaded width. Plugs built before 5.0.6 send nothing until baked again.
+- Both in the *Plays as a plug goes in* card. `BuildOwnParameters` adds Floats to every target
+  controller and records `builtDepthParameters`/`builtWidthParameters`; every other path
+  (`EnsureTrigger` from Build, BuildAnimations, EnsureDepthChannel) wires only those, so a typed name
+  waits for its own build. A name taken off a list leaves the controller only if this socket added
+  it (`addedParameters`), no layer reads it and no other socket lists it; the Remover does the same.
+- 2: **Build into a copy of the controller** in the YAPS window's Build card, an EditorPrefs bool, off.
+  `CopyBaseController` runs at the start of Bake every plug and verify, Build this socket and a plug's
+  Bake, and inside `YapsSocketReactions.Targets` for the inspector's own rebuilds: the Base Controller
+  (and the Animator's, if the same) is swapped for a copy under `Assets/YAPS/Generated/<avatar>/`,
+  once. An override controller base is copied with the controller under it. Skipped while the
+  converter builds (`Converting`): its output is already a copy. The CCK-generated controller is
+  still written, as before, and a plug's size curves still go into the author's own clips.
+- A cold review (4 reviewers, each finding checked by a skeptic) confirmed 12 defects in the first
+  version, all fixed above: a name moved between the lists fed by both contacts, parameters that were
+  the author's own or another socket's deleted, typed names wired by other build paths, the unbuilt
+  notice missing a move, an override base or an inspector rebuild bypassing the copy, a conversion
+  copied, and three doc claims. Two claims were refuted.
+- `Dev/Tests/SocketOwnParametersTest` covers names in and out, a moved name, a parameter that was
+  there first, a shared name, a typed name on another path, the shared box, the copy (plain, override,
+  from a rebuild, not during a conversion) and the tip pointer with pointers on and off.
+
+Not done: the in-game check above. SetFromPointer is read from the decompiled client and the CCK
+enum, never seen in game.
 
 ### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day, cleanup verified in game 2026-11-30; Joe to revisit
 **Verified 2026-11-30** by Joe on the plush (cleaned, prefab applied, uploaded). **Check was:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.
