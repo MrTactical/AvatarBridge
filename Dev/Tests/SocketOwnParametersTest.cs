@@ -13,7 +13,8 @@ namespace AvatarBridge.Regression
     // A socket feeds its depth, and the width of the plug in it, to parameters the author names
     // for other systems. Names in, names out, a name moved between the lists, a parameter that was
     // there first, two sockets sharing a name, and with the copy option on the author's own
-    // controller is never written. A plug announces its width at its tip.
+    // controller is never written. A plug announces its width at its tip. A depth name with a
+    // part of full depth of its own ramps over it, played through a real Animator.
     public static class SocketOwnParametersTest
     {
         const string Folder = "Assets/SocketOwnParametersTest";
@@ -29,6 +30,7 @@ namespace AvatarBridge.Regression
             {
                 if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "SocketOwnParametersTest");
                 Names();
+                Ranges();
                 Copies();
                 Plug();
             }
@@ -38,7 +40,7 @@ namespace AvatarBridge.Regression
                 YapsNativeBuilder.Converting = false;
                 foreach (var go in made) if (go != null) Object.DestroyImmediate(go);
                 AssetDatabase.DeleteAsset(Folder);
-                foreach (var n in new[] { "OwnNames", "OwnCopy", "OwnOverride", "OwnConverting" })
+                foreach (var n in new[] { "OwnNames", "OwnRanges", "OwnCopy", "OwnOverride", "OwnConverting" })
                     AssetDatabase.DeleteAsset(YapsNativeBuilder.OutputRoot + "/" + n);
             }
             Debug.Log(failures == 0 ? "[SocketOwnParametersTest] PASS" : $"[SocketOwnParametersTest] FAIL: {failures}");
@@ -110,6 +112,69 @@ namespace AvatarBridge.Regression
             YapsSocketReactions.EnsureDepthChannel(typed, null);
             var host = Trigger(typed, "YAPS Depth");
             Check(host != null && !Writes(host, "Typed"), "a typed name waits for its own build");
+        }
+
+        static void Ranges()
+        {
+            YapsNativeBuilder.CopyController = false;
+            var (avatar, mine) = Avatar("OwnRanges");
+            var socket = Socket(avatar, "Socket");
+            socket.depthReach = 0.3f;
+            socket.depthParameters.AddRange(new[] { "#Bulge", "#Plap" });
+            socket.depthParameterRanges.AddRange(new[] { new Vector2(0.5f, 0.75f), new Vector2(0f, 1f) });
+            Debug.Log("[SocketOwnParametersTest] note: " + YapsSocketReactions.BuildOwnParameters(socket));
+            string depthName = YapsSocketReactions.Parameter(socket);
+            var depth = Trigger(socket, "YAPS Depth");
+            Check(Writes(depth, "#Plap") && !Writes(depth, "#Bulge") && Writes(depth, depthName),
+                  "a full-range name rides the contact, a ranged one the synced depth");
+            string layerName = YapsSocketReactions.AnimationsLayerName(socket);
+            Check(mine.layers.Any(l => l.name == layerName), "a ranged name builds the animations layer");
+
+            // Played, not read off the asset: the ramp must drive the parameter, clamped.
+            var animator = avatar.GetComponent<Animator>();
+            foreach (var (d, want) in new[] { (0f, 0f), (0.4f, 0f), (0.625f, 0.5f), (0.75f, 1f), (0.95f, 1f) })
+            {
+                animator.Rebind();
+                animator.SetFloat(depthName, d);
+                animator.Update(0.02f);
+                animator.Update(0.02f);
+                float got = animator.GetFloat("#Bulge");
+                Check(Mathf.Abs(got - want) < 0.02f, $"depth {d:0.00}: #Bulge plays {got:0.000}, wants {want:0.00}");
+            }
+
+            // The range moved: the layer follows. Taken back to all of full depth: back on the contact.
+            socket.depthParameterRanges[0] = new Vector2(0f, 0.5f);
+            YapsSocketReactions.BuildOwnParameters(socket);
+            animator.Rebind();
+            animator.SetFloat(depthName, 0.25f);
+            animator.Update(0.02f);
+            animator.Update(0.02f);
+            Check(Mathf.Abs(animator.GetFloat("#Bulge") - 0.5f) < 0.02f, $"a moved range is rebuilt ({animator.GetFloat("#Bulge"):0.000} at 0.25)");
+            socket.depthParameterRanges[0] = new Vector2(0f, 1f);
+            YapsSocketReactions.BuildOwnParameters(socket);
+            Check(Writes(Trigger(socket, "YAPS Depth"), "#Bulge"), "all of full depth again: back on the contact");
+            Check(!mine.layers.Any(l => l.name == layerName), "and the layer goes with nothing left to ramp");
+
+            // An author's clip on the same layer keeps its own range.
+            var clipSocket = Socket(avatar, "Clips");
+            var clip = new AnimationClip { name = "Author" };
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), "#Clip"),
+                AnimationCurve.Constant(0f, 1f / 60f, 1f));
+            AssetDatabase.CreateAsset(clip, Folder + "/Author.anim");
+            mine.AddParameter("#Clip", AnimatorControllerParameterType.Float);
+            clipSocket.depthAnimations.Add(new YapsSocket.DepthAnimation { clip = clip, startsAt = 0.2f, fadeOver = 0.4f });
+            YapsSocketReactions.BuildAnimations(clipSocket);
+            animator.Rebind();
+            animator.SetFloat(YapsSocketReactions.Parameter(clipSocket), 0.4f);
+            animator.Update(0.02f);
+            animator.Update(0.02f);
+            Check(Mathf.Abs(animator.GetFloat("#Clip") - 0.5f) < 0.02f, $"an author's clip plays over its range ({animator.GetFloat("#Clip"):0.000} at 0.40)");
+
+            // A socket from before ranges existed has names and no ranges.
+            var old = Socket(avatar, "Old");
+            old.depthParameters.Add("#Old");
+            YapsSocketReactions.BuildOwnParameters(old);
+            Check(Writes(Trigger(old, "YAPS Depth"), "#Old"), "a name with no range rides the contact");
         }
 
         static void Copies()

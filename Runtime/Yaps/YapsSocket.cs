@@ -53,9 +53,13 @@ namespace AvatarBridge.Yaps
             [Range(0.01f, 1f)] public float fadeOver = 0.3f;
         }
 
-        [Tooltip("Parameters of your own fed the same depth, 0 at the opening to 1 at full depth, for " +
-                 "other systems. A name starting with # stays on the wearer; any other syncs, 32 bits each.")]
+        [Tooltip("Parameters of your own fed the same depth for other systems: 0 to 1 over the part of " +
+                 "full depth set under each, all of it unless changed. A name starting with # stays on the " +
+                 "wearer; any other syncs, 32 bits each.")]
         public List<string> depthParameters = new List<string>();
+
+        // Each depth name's part of full depth (start, end), by index; a missing one is all of it.
+        [HideInInspector] public List<Vector2> depthParameterRanges = new List<Vector2>();
 
         [Tooltip("Parameters of your own fed the width of the plug in this socket, in metres, while its tip " +
                  "is between the opening and full depth, else 0. Plugs baked with YAPS 5.0.6 or later, with " +

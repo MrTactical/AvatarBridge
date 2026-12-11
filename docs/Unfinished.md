@@ -343,7 +343,7 @@ tip shows at the exit. The plug reads the exit from the atlas portal directory, 
 directory version bump: both avatars on the new version. Portals themselves are still unconfirmed in
 game; confirm them first.
 
-### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. SHIPPED in 5.0.6, in-game check owed
+### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. SHIPPED in 5.0.6, follow-up SHIPPED in 5.0.7, in-game check owed
 **Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1. A socket's *Width parameter* reads the plug's width (metres) while a 5.0.6 plug is in and 0 once it leaves, on the wearer and a remote copy.
 
 As relayed:
@@ -392,6 +392,29 @@ Done:
 
 Not done: the in-game check above. SetFromPointer is read from the decompiled client and the CCK
 enum, never seen in game.
+
+**Follow-up for 5.0.7, from the same user (2026-12-11):** "The ui is not responding anymore when i
+clicked the add depth parameter button" and "i would like to set the range for the parameters
+similar to the option on the animation input".
+- The freeze: binding a new name row sends a change event to the value it already holds, the row
+  rebuilt the inspector on any change, and the new row did the same, so the inspector rebuilt
+  every tick. The row now rebuilds only when the name differs from the one it was built with.
+  5.0.6 shipped it because nothing pressed the button: the tests drove the build code, not the
+  inspector. `Dev/Tests/SocketOwnParameterUiTest` mounts the inspector in an editor panel, presses
+  both links, types names, moves the slider and checks the inspector settles (failed 8 before).
+- The range: each depth name has a slider, stored by index in `depthParameterRanges` (a socket from
+  5.0.6 has none: all of full depth). A narrower one leaves the contact, which cannot clamp, and is
+  ramped in the animations layer like a clip, by a generated clip holding the animator parameter at
+  1 (`YAPS Set <name>.anim`). `SocketOwnParametersTest` plays it through a real Animator: 0 before
+  the range, 0.5 halfway, 1 past it, a moved range rebuilt, back on the contact at full range.
+  Width names have no range: they stay in metres.
+- Width rescale (0 at a min width, 1 at a max): asked, then parked by the user the same day, "keep
+  it like this for now, i will need to test things anyway". Set From Pointer writes the pointer's
+  value as is, so the route if it comes back: the width contact writes a hidden synced width (32
+  bits per socket, since contacts fire on the wearer alone) and the animations layer ramps the
+  user's name between min and max, as it does a ranged depth name.
+- In game: a ranged parameter on the wearer and a remote copy (animated animator parameters are
+  proven in Unity here, not yet in CVR).
 
 ### 68. Squash and live tissue: taken out of YAPS. Joe, 2026-11-29: "Remove the squash, remove the jelly ... I need to revisit it." SHIPPED in 5.0.4 the same day, cleanup verified in game 2026-11-30; Joe to revisit
 **Verified 2026-11-30** by Joe on the plush (cleaned, prefab applied, uploaded). **Check was:** on an avatar built with 5.0.3's squash or live tissue, **Clean up leftovers** in the YAPS window puts every layer and toggle back on its own material, and the avatar uploads and plays with plugs and sockets as before.

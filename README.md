@@ -1070,7 +1070,7 @@ A socket is a **YAPS Socket** component on an object whose +Z points the way a p
 | **Mesh** and its shapes | Opens as a plug goes in | The mesh whose shapes open, and up to sixteen of them, each over its own depth range. Several can share a depth. *None: bend plugs, play no shape* takes it all out at the next build |
 | **Full depth (m)** | Opens as a plug goes in | Shown when the shapes open through a contact, and beside clips or parameters of your own. How far in counts as fully open, in metres at any avatar scale. At 0 it takes the longest baked plug on the avatar |
 | Clips | Plays as a plug goes in | Your own animation clips, each blended in over its own depth range. The layer has Write Defaults on, so animate only what nothing else on the avatar animates |
-| **Depth parameter** | Plays as a plug goes in | A Float of your own fed the same depth, 0 at the opening to 1 at *Full depth*, for other systems such as a bulge or sounds. Add as many as you like |
+| **Depth parameter** | Plays as a plug goes in | A Float of your own fed the same depth, for other systems such as a bulge or sounds. The slider under it sets the part of *Full depth* it goes from 0 to 1 over, all of it by default; before that part it reads 0, past it 1. Add as many as you like |
 | **Width parameter** | Plays as a plug goes in | A Float of your own fed the width of the plug in the socket, in metres at its widest, while its tip is between the opening and *Full depth*; 0 otherwise. Reads plugs baked with YAPS 5.0.6 or later with their pointers on (the default); the width is the plug as uploaded |
 | **In-game readout** | See it work | A debug strip in game. Off by default. See [Testing it](#testing-it) |
 | **Emit marker lights** | Advanced | Untick to keep the socket out of the **Marker lights** dropdown. A YAPS plug still finds it through the atlas |
@@ -1082,6 +1082,9 @@ A socket is a **YAPS Socket** component on an object whose +Z points the way a p
   starting with `#` stays on the wearer, free; any other syncs at 32 bits. Take a name off the list
   and build, and it leaves the controller if YAPS added it, no layer reads it and no other socket
   lists it. A parameter that was there before stays.
+- A depth parameter with a narrower range is ramped by the socket's animations layer from the
+  synced depth, the way a clip is, so it needs that depth (32 bits per socket, shared with the
+  clips) and can itself start with `#`.
 - Once built, **How it opens** shows the baked shape ranges and edits them on the material.
 - **Build this socket** appears at the top whenever part of the socket is unbuilt. It is for one
   change on a finished avatar. **Bake every plug and verify** still does the lot and checks it.

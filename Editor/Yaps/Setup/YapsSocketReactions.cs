@@ -112,15 +112,18 @@ namespace AvatarBridge
         public static string BuildAnimations(YapsSocket socket)
         {
             if (socket == null) return null;
-            var clips = socket.depthAnimations.Where(a => a != null && a.clip != null).ToList();
-            if (clips.Count == 0 && !AnimationsExist(socket)) return null;
+            var clips = socket.depthAnimations.Where(a => a != null && a.clip != null)
+                .Select(a => (clip: a.clip, from: a.startsAt, fade: a.fadeOver)).ToList();
+            int authored = clips.Count;
+            var ranged = Ranged(socket);
+            if (clips.Count + ranged.Count == 0 && !AnimationsExist(socket)) return null;
             var controllers = Targets(socket, out _, out var avatar, out string failure);
             if (controllers == null) return failure;
 
             string layerName = AnimationsLayerName(socket);
             string parameter = Parameter(socket);
             AnimationClip empty = null;
-            if (clips.Count > 0)
+            if (clips.Count + ranged.Count > 0)
             {
                 string dir = YapsNativeBuilder.OutputRoot + "/" + Sanitise(avatar.name);
                 YapsNativeBuilder.EnsureFolderPublic(dir);
@@ -131,6 +134,7 @@ namespace AvatarBridge
                     empty = new AnimationClip { name = "YAPS Empty" };
                     AssetDatabase.CreateAsset(empty, emptyPath);
                 }
+                foreach (var r in ranged) clips.Add((Setter(dir, r.name), r.from, r.to - r.from));
             }
 
             // A layer's trees and machine belong to one controller asset, so
@@ -171,8 +175,8 @@ namespace AvatarBridge
                 };
                 foreach (var a in clips)
                 {
-                    float from = Mathf.Clamp(a.startsAt, 0f, 0.99f);
-                    float to = Mathf.Min(1f, from + Mathf.Max(0.01f, a.fadeOver));
+                    float from = Mathf.Clamp(a.from, 0f, 0.99f);
+                    float to = Mathf.Min(1f, from + Mathf.Max(0.01f, a.fade));
                     var ramp = new BlendTree
                     {
                         name = a.clip.name, blendType = BlendTreeType.Simple1D, blendParameter = parameter,
@@ -221,8 +225,50 @@ namespace AvatarBridge
                 EditorUtility.SetDirty(socket);
             }
             AssetDatabase.SaveAssets();
-            return $"✓ {socket.name}: {BridgeElements.Count(clips.Count, "depth animation", "depth animations")} in layer \"{layerName}\", driven by the " +
+            string what = string.Join(" and ", new[]
+            {
+                authored > 0 ? BridgeElements.Count(authored, "depth animation", "depth animations") : null,
+                ranged.Count > 0 ? string.Join(", ", ranged.Select(r => $"{r.name} over {r.from:0.00} to {r.to:0.00}")) : null,
+            }.Where(x => x != null));
+            return $"✓ {socket.name}: {what} in layer \"{layerName}\", driven by the " +
                    $"synced parameter {parameter}, depth 1 at {ReachOf(socket):0.00} m in" + AlsoNote(also);
+        }
+
+        // A built depth name with a part of full depth of its own. The contact
+        // cannot clamp, so the animations layer ramps it from 0 to 1 the way it
+        // ramps a clip, and the contact leaves it alone.
+        internal static List<(string name, float from, float to)> Ranged(YapsSocket socket)
+        {
+            var list = new List<(string, float, float)>();
+            foreach (string name in Own(socket.builtDepthParameters))
+            {
+                int i = socket.depthParameters.FindIndex(n => n?.Trim() == name);
+                if (i < 0 || i >= socket.depthParameterRanges.Count) continue;
+                var r = socket.depthParameterRanges[i];
+                float from = Mathf.Clamp(r.x, 0f, 0.99f), to = Mathf.Clamp(r.y, from + 0.01f, 1f);
+                if (from > 0.001f || to < 0.999f) list.Add((name, from, to));
+            }
+            return list;
+        }
+
+        // The depth names the contact writes itself.
+        static List<string> OnContact(YapsSocket socket) =>
+            Own(socket.builtDepthParameters).Except(Ranged(socket).Select(r => r.name)).ToList();
+
+        // A clip holding one animator parameter at 1, which the layer's ramp scales.
+        static AnimationClip Setter(string dir, string name)
+        {
+            string path = dir + "/YAPS Set " + Sanitise(name).Replace("/", "_") + ".anim";
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), name);
+            if (clip != null && AnimationUtility.GetEditorCurve(clip, binding) != null) return clip;
+            if (clip == null)
+            {
+                clip = new AnimationClip { name = "YAPS Set " + name };
+                AssetDatabase.CreateAsset(clip, path);
+            }
+            AnimationUtility.SetEditorCurve(clip, binding, AnimationCurve.Constant(0f, 1f / 60f, 1f));
+            return clip;
         }
 
         // Sync tally for the report. Past the cap the client drops the
@@ -429,7 +475,8 @@ namespace AvatarBridge
         // socket's layer before a rename rebuild), so the note names no owner.
         static List<string> AlsoRead(YapsSocket socket, string parameter, List<AnimatorController> controllers) =>
             NamesOf(socket, socket.transform.Find(HostName))
-                .Where(n => n != parameter && controllers.Any(c => YapsRemover.ParameterUsed(c, n))).ToList();
+                .Where(n => n != parameter && !Own(socket.builtDepthParameters).Contains(n)
+                            && controllers.Any(c => YapsRemover.ParameterUsed(c, n))).ToList();
 
         static string AlsoNote(List<string> also) =>
             also.Count > 0 ? $"; the contact also writes {string.Join(", ", also)}, which a layer still reads" : "";
@@ -442,7 +489,7 @@ namespace AvatarBridge
             var host = socket.transform.Find(HostName);
             if (host == null) return null;
             var names = NamesOf(socket, host);
-            var own = Own(socket.builtDepthParameters);
+            var own = OnContact(socket);
             if (own.Count > 0 || controllers.Any(c => names.Any(n => YapsRemover.ParameterUsed(c, n))))
             {
                 var written = Written(host);
@@ -619,7 +666,7 @@ namespace AvatarBridge
         // socket's own names, as last built, always ride along.
         static void EnsureTrigger(YapsSocket socket, string parameter, IEnumerable<string> also = null)
         {
-            var names = new[] { parameter }.Concat(also ?? Enumerable.Empty<string>()).Concat(Own(socket.builtDepthParameters))
+            var names = new[] { parameter }.Concat(also ?? Enumerable.Empty<string>()).Concat(OnContact(socket))
                 .Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
             // The width contact keeps the same box.
             var width = socket.transform.Find(WidthHostName);
@@ -714,19 +761,25 @@ namespace AvatarBridge
             EditorUtility.SetDirty(socket);
             var host = socket.transform.Find(HostName);
             var keep = Written(host).Where(n => !built.Contains(n) && !wanted.Contains(n)).ToList();
-            if (keep.Count + depth.Count > 0) EnsureTrigger(socket, null, keep);
+            if (keep.Count + OnContact(socket).Count > 0) EnsureTrigger(socket, null, keep);
             else if (host != null) Undo.DestroyObjectImmediate(host.gameObject);
             EnsureWidthTrigger(socket, width);
+            // Ranged names ride the animations layer; a range taken back off rebuilds it without them.
+            string ramps = Ranged(socket).Count > 0 || AnimationsExist(socket) ? BuildAnimations(socket) : null;
             AssetDatabase.SaveAssets();
 
             string label = YapsToggles.LabelFor(socket);
             if (wanted.Count == 0) return $"✓ {label}: your own parameters taken out";
             var parts = new List<string>();
-            if (depth.Count > 0) parts.Add($"the depth also goes to {string.Join(", ", depth)}");
+            var ranged = Ranged(socket);
+            if (depth.Count > 0) parts.Add("the depth also goes to " + string.Join(", ", depth.Select(n =>
+                ranged.Any(r => r.name == n) ? $"{n} (0 to 1 over {ranged.First(r => r.name == n).from:0.00} to {ranged.First(r => r.name == n).to:0.00} of full depth)" : n)));
+            if (ranged.Count > 0) parts.Add($"ranged ones ramp in layer \"{AnimationsLayerName(socket)}\" from the synced {Parameter(socket)}");
             if (width.Count > 0) parts.Add($"the plug's width goes to {string.Join(", ", width)}");
             int synced = wanted.Count(n => !n.StartsWith("#"));
             string note = $"✓ {label}: {string.Join("; ", parts)}" +
                           (synced > 0 ? $" ({synced * 32} synced bits{SyncRoom(avatar)})" : " (local, no sync cost)");
+            if (ramps != null && ramps.StartsWith("✗")) note += "; " + ramps;
             if (notFloat.Count > 0)
                 note += $"; ⚠ {string.Join(", ", notFloat)} {(notFloat.Count == 1 ? "is" : "are")} not a Float in the controller, " +
                         "so it reads only whole numbers: make it a Float";
