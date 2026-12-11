@@ -333,6 +333,16 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 73. Portal travel length: a hole that leads on only after a set depth. A user via Joe, 2026-12-11. OPEN, idea
+Asked: "if you link holes, does it instantly go to the other side? if so, i recommend a settable
+offset", for all-the-way-through play. Today it is near instant: the second copy leaves the exit by
+the depth past the entrance minus a cut band of `_YAPS_PortalSpan` x plug length
+(`yaps_deform.cginc`, the `viaPortal` block). A travel length would subtract once more before the
+tip shows at the exit. The plug reads the exit from the atlas portal directory, whose entry is full
+(key 28 bits + pose 72 in four pixels, `yaps_atlas.cginc`), so the length needs a new field and a
+directory version bump: both avatars on the new version. Portals themselves are still unconfirmed in
+game; confirm them first.
+
 ### 72. YAPS feedback from a user: scale, depth, extra parameters, a controller copy. Joe, 2026-12-11. BUILT on dev for 5.0.6, in-game check owed
 **Check:** on an avatar with its root scaled to 0.5 and to 2, a socket's depth parameter reaches 1 exactly at *Full depth* in metres, the same as at scale 1. A socket's *Width parameter* reads the plug's width (metres) while a 5.0.6 plug is in and 0 once it leaves, on the wearer and a remote copy.
 
