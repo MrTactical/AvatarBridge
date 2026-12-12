@@ -47,7 +47,7 @@ namespace AvatarBridge
         const string LayerName = "YAPS readout";
         const string Property = "_YAPS_ReadoutOn";
         const string SocketShaderName = "YAPS/Socket Readout";
-        public const string SocketReadoutName = "Socket Readout";
+        public const string SocketReadoutName = "Socket Readout" + YapsAtlas.Fpr;
         const string SharedFolder = "Assets/YAPS";
 
         // The toolkit's entry: this plug's readout recorded, then every

@@ -362,7 +362,10 @@ namespace AvatarBridge
 
         // Named for the entrance so the owner layer's path holds; outside the
         // exit's folders, which its rebuild replaces.
-        public static string ExitName(YapsSocket entrance) => "Atlas Exit (from " + entrance.name + ")";
+        public static string ExitName(YapsSocket entrance) => LegacyExitName(entrance) + YapsAtlas.Fpr;
+
+        // Without the first-person mark, as built before it: found so a rebuild replaces it.
+        static string LegacyExitName(YapsSocket entrance) => "Atlas Exit (from " + entrance.name + ")";
 
         // The writer is the entrance's whose name it carries. A duplicated
         // entrance copies the reference and must not take the writer with it.
@@ -405,9 +408,12 @@ namespace AvatarBridge
             // A prop carries no owner, so its writer would publish nothing.
             if (socket.portalExit == null || avatar == null || Refused(socket, avatar) != null) return;
             // One whose record was lost, a copy pasted back for instance.
-            var stale = socket.portalExit.transform.Find(ExitName(socket));
-            if (stale != null && IsExitWriter(stale) && !ClaimedByAnother(socket, stale.gameObject))
-                Undo.DestroyObjectImmediate(stale.gameObject);
+            foreach (string name in new[] { ExitName(socket), LegacyExitName(socket) })
+            {
+                var stale = socket.portalExit.transform.Find(name);
+                if (stale != null && IsExitWriter(stale) && !ClaimedByAnother(socket, stale.gameObject))
+                    Undo.DestroyObjectImmediate(stale.gameObject);
+            }
             var made = YapsAtlas.AddExit(socket.portalExit.transform, ExitName(socket));
             if (made == null) return;
             Undo.RegisterCreatedObjectUndo(made, "Build YAPS portal");

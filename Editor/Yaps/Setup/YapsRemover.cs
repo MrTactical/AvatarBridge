@@ -611,7 +611,7 @@ namespace AvatarBridge
                 || top.GetComponentsInChildren<Renderer>(true).Any(r => r.sharedMaterials
                     .Any(m => m != null && m.HasProperty("_YAPS_Bake"))))
                 return;
-            foreach (string name in new[] { YapsAtlas.GrabName, YapsAtlas.ClearName })
+            foreach (string name in new[] { YapsAtlas.GrabName, YapsAtlas.ClearName, "YAPS Atlas Grab", "YAPS Atlas Clear" })
             {
                 var t = top.Find(name);
                 if (t == null) continue;

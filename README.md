@@ -795,7 +795,7 @@ ChilloutVR, so always finish with a test in game. See [Testing it](#testing-it).
 
 - **A plug bends into a socket and threads it along its axis.** It eases in as it approaches and
   relaxes when pulled away. A plug made of several meshes (a tip, a ring, a harness) bends as one
-  piece.
+  piece. With two sockets in reach it takes the one it points at, over a nearer one beside its base.
 - **A socket opens around a plug.** A socket with a mesh of its own opens in its shader, at the
   entry and up to fifteen further depths. A socket whose shapes are on the body mesh opens through
   a contact that reads the plug's tip. Either way the depth reactions the author built are kept.
@@ -1014,6 +1014,16 @@ Three menu items under *Tools ▸ Avatar Bridge ▸ YAPS* write ready-made prefa
 - A socket prop (the ring-and-socket prefab, or a socket made a prop): make it again and re-upload.
   Its grab box was far too big.
 
+**Made before 5.0.8? Rebuild these:**
+
+- An avatar with sockets: build or convert it again. In first person, ChilloutVR switched off the
+  socket markers and the screen grab, so your own plugs and props could miss your own sockets in
+  your view while everyone else saw them go in.
+- A plug made a prop after it came off an avatar: make it a prop again. It kept its old avatar's
+  own-socket check, so that avatar's sockets turned it away.
+- Any prop: run *Update every YAPS shader in this project* and upload it again, so it picks the
+  socket it points at.
+
 **Stale sockets.** A socket's inspector warns when an older version built it. Pick the avatar or
 prop in the Setup window and press **Bake every plug and verify**. A socket from before 4.4.0
 never warns. Rebuild it anyway: it may not work for its own wearer.
@@ -1070,7 +1080,7 @@ A socket is a **YAPS Socket** component on an object whose +Z points the way a p
 | **Mesh** and its shapes | Opens as a plug goes in | The mesh whose shapes open, and up to sixteen of them, each over its own depth range. Several can share a depth. *None: bend plugs, play no shape* takes it all out at the next build |
 | **Full depth (m)** | Opens as a plug goes in | Shown when the shapes open through a contact, and beside clips or parameters of your own. How far in counts as fully open, in metres at any avatar scale. At 0 it takes the longest baked plug on the avatar |
 | Clips | Plays as a plug goes in | Your own animation clips, each blended in over its own depth range. The layer has Write Defaults on, so animate only what nothing else on the avatar animates |
-| **Depth parameter** | Plays as a plug goes in | A Float of your own fed the same depth, for other systems such as a bulge or sounds. The slider under it sets the part of *Full depth* it goes from 0 to 1 over, all of it by default; before that part it reads 0, past it 1. Add as many as you like |
+| **Depth parameter** | Plays as a plug goes in | A Float of your own fed the same depth, for other systems such as a bulge or sounds. The slider under it sets the part of *Full depth* it goes from 0 to 1 over, all of it by default; before that part it reads 0, past it 1. A name with a part of its own is played by the socket's animations layer from its synced depth, so the depth trigger lists only that depth. Sockets can share a name: whichever has a plug in drives it. Add as many as you like |
 | **Width parameter** | Plays as a plug goes in | A Float of your own fed the width of the plug in the socket, in metres at its widest, while its tip is between the opening and *Full depth*; 0 otherwise. Reads plugs baked with YAPS 5.0.6 or later with their pointers on (the default); the width is the plug as uploaded |
 | **In-game readout** | See it work | A debug strip in game. Off by default. See [Testing it](#testing-it) |
 | **Emit marker lights** | Advanced | Untick to keep the socket out of the **Marker lights** dropdown. A YAPS plug still finds it through the atlas |
@@ -1298,7 +1308,7 @@ its front. The exit is still an ordinary socket in every other way.
 - **Screen atlas only.** By marker light, and to any other plug, the entrance is an ordinary hole.
 - While the field is set, **Kind** is locked to *Hole*, the banner reads *Portal entrance*, and the
   Scene view draws a dotted line to the exit.
-- Building the entrance puts one small object under the exit, *Atlas Exit (from ...)*. It is
+- Building the entrance puts one small object under the exit, *Atlas Exit (from ...) [FPR]*. It is
   rebuilt with the entrance and removed with either socket.
 
 <details>
@@ -2898,7 +2908,10 @@ Work down the list. The first that fits is usually it.
    conversion report.
 8. **The report says *Could not ask VRCFury to leave ... alone*.** See
    [a plug bends twice or stretches](#yaps-a-plug-bends-twice-or-stretches).
-9. **It bends, but too little or too much.** *The bend toward a socket* and *Inside a socket* on the
+9. **It goes in for everyone else but not in your own first-person view**, or into a hole beside the
+   one it points at. Both were fixed in 5.0.8: rebuild the avatar with the sockets, and for a prop
+   see [after updating](#after-updating).
+10. **It bends, but too little or too much.** *The bend toward a socket* and *Inside a socket* on the
    plug component are the knobs. The material panel has the same ones.
 
 **Still stuck? Ask the plug.** On the plug's material, the YAPS panel's *Debug ▸ View* straightens
@@ -3137,6 +3150,8 @@ local even when the OGB ones sync, so only the wearer's game plays them.
    "Error" robot.
 
 **The error window.** When AvatarBridge or YAPS hits an error, a window asks what you were doing.
+Unity's own errors about your project do not open it, even when they appear during a conversion or
+bake.
 **Make the report** packs a small zip into your output folder and opens a pre-filled GitHub issue.
 Drag the zip in and press Submit. The zip holds what you wrote, the recent console lines, and the
 last conversion's reports with your PC's specs and each step's time. It holds your project's file

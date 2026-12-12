@@ -237,19 +237,40 @@ namespace AvatarBridge
         // A built depth name with a part of full depth of its own. The contact
         // cannot clamp, so the animations layer ramps it from 0 to 1 the way it
         // ramps a clip, and the contact leaves it alone.
+        // All of full depth too when another socket ranges the name: its layer
+        // drives the parameter by curve, which a contact's write loses to.
         internal static List<(string name, float from, float to)> Ranged(YapsSocket socket)
         {
             var list = new List<(string, float, float)>();
             foreach (string name in Own(socket.builtDepthParameters))
             {
-                int i = socket.depthParameters.FindIndex(n => n?.Trim() == name);
-                if (i < 0 || i >= socket.depthParameterRanges.Count) continue;
-                var r = socket.depthParameterRanges[i];
-                float from = Mathf.Clamp(r.x, 0f, 0.99f), to = Mathf.Clamp(r.y, from + 0.01f, 1f);
-                if (from > 0.001f || to < 0.999f) list.Add((name, from, to));
+                var (from, to) = RangeOf(socket, name);
+                if (Part(from, to) || Siblings(socket).Any(s => Own(s.builtDepthParameters).Contains(name)
+                                                              && Part(RangeOf(s, name).from, RangeOf(s, name).to)))
+                    list.Add((name, from, to));
             }
             return list;
         }
+
+        static (float from, float to) RangeOf(YapsSocket socket, string name)
+        {
+            int i = socket.depthParameters.FindIndex(n => n?.Trim() == name);
+            if (i < 0 || i >= socket.depthParameterRanges.Count) return (0f, 1f);
+            var r = socket.depthParameterRanges[i];
+            float from = Mathf.Clamp(r.x, 0f, 0.99f);
+            return (from, Mathf.Clamp(r.y, from + 0.01f, 1f));
+        }
+
+        static bool Part(float from, float to) => from > 0.001f || to < 0.999f;
+
+        static IEnumerable<YapsSocket> Siblings(YapsSocket socket)
+        {
+            var avatar = socket.GetComponentInParent<CVRAvatar>(true);
+            var top = avatar != null ? avatar.transform : socket.transform.root;
+            return top.GetComponentsInChildren<YapsSocket>(true).Where(s => s != socket);
+        }
+
+        static bool sharing;
 
         // The depth names the contact writes itself.
         static List<string> OnContact(YapsSocket socket) =>
@@ -766,6 +787,18 @@ namespace AvatarBridge
             EnsureWidthTrigger(socket, width);
             // Ranged names ride the animations layer; a range taken back off rebuilds it without them.
             string ramps = Ranged(socket).Count > 0 || AnimationsExist(socket) ? BuildAnimations(socket) : null;
+            // A name ranged here, or no longer, moves between contact and layer on
+            // every socket that shares it.
+            if (!sharing)
+            {
+                sharing = true;
+                try
+                {
+                    foreach (var s in Siblings(socket).Where(s => Own(s.builtDepthParameters).Intersect(built.Concat(depth)).Any()).ToList())
+                        BuildOwnParameters(s);
+                }
+                finally { sharing = false; }
+            }
             AssetDatabase.SaveAssets();
 
             string label = YapsToggles.LabelFor(socket);

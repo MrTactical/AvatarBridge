@@ -44,11 +44,11 @@ namespace AvatarBridge.Regression
                 // run, with no Wire of the test's own after it.
                 entrance.portalExit = exit;
                 YapsNativeBuilder.RebuildMarkers(entrance);
-                string path = "C Exit/Atlas Exit (from B Entrance)";
+                string path = "C Exit/Atlas Exit (from B Entrance) [FPR]";
                 Check(OwnerCurve(controller, path), $"a markers-only build wires the owner layer to \"{path}\"");
                 var writer = entrance.builtExit;
                 Check(writer != null && writer.transform.parent == exit.transform
-                      && writer.name == "Atlas Exit (from B Entrance)", $"the writer sits under the exit (got {Where(writer)})");
+                      && writer.name == "Atlas Exit (from B Entrance) [FPR]", $"the writer sits under the exit (got {Where(writer)})");
                 Check(Key(writer) == Number(root, entrance) && Key(writer) == 1,
                     $"keyed by the entrance's number (key {Key(writer)}, number {Number(root, entrance)})");
                 Check(YapsSocketBuilder.PortalNote(entrance)?.StartsWith("✓") == true, $"the note says it works: {YapsSocketBuilder.PortalNote(entrance)}");
@@ -65,6 +65,22 @@ namespace AvatarBridge.Regression
                 int writers = Writers(exit);
                 Check(writers == 1 && Key(entrance.builtExit) == 2, $"a rebuild replaces rather than stacks ({writers} writers, key {Key(entrance.builtExit)})");
                 Check(OwnerCurve(controller, path), "and the owner layer still reaches it");
+
+                // Built before the first-person mark, its record lost: replaced, never doubled.
+                entrance.builtExit.name = "Atlas Exit (from B Entrance)";
+                entrance.builtExit = null;
+                YapsSocketBuilder.Build(entrance);
+                Check(Writers(exit) == 1 && entrance.builtExit != null && entrance.builtExit.name == "Atlas Exit (from B Entrance) [FPR]",
+                    $"an exit named before [FPR] is replaced ({Writers(exit)} writers, {Where(entrance.builtExit)})");
+                // The root's grab and clear the same way: renamed, one each.
+                YapsAtlas.AddGrab(root.transform).name = "YAPS Atlas Grab";
+                YapsAtlas.AddClear(root.transform).name = "YAPS Atlas Clear";
+                YapsAtlas.AddGrab(root.transform);
+                YapsAtlas.AddClear(root.transform);
+                var names = root.transform.Cast<Transform>().Select(t => t.name).ToList();
+                Check(names.Count(n => n.StartsWith("YAPS Atlas Grab")) == 1 && names.Contains(YapsAtlas.GrabName)
+                      && names.Count(n => n.StartsWith("YAPS Atlas Clear")) == 1 && names.Contains(YapsAtlas.ClearName),
+                    "a grab and clear named before [FPR] are renamed, not doubled: " + string.Join(", ", names.Where(n => n.StartsWith("YAPS Atlas"))));
 
                 // A reconvert: the converter's socket rebuild over sockets that
                 // already carry a portal, then its Wire, in the converter's order.

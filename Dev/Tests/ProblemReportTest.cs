@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -25,6 +27,18 @@ namespace AvatarBridge.Regression
                 Check(ProblemReport.Tool == "AvatarBridge", "an AvatarBridge error names AvatarBridge");
                 Debug.LogError("[YAPS] ✗ Bake: a YAPS problem for the report test");
                 Check(ProblemReport.Tool == "YAPS", "a failed YAPS step names YAPS");
+
+                // Unity re-checks the scene whenever a bake saves or imports, so its complaints
+                // about the project carry the bake's frames. Only a throw from them is ours.
+                var onLog = typeof(ProblemReport).GetMethod("OnLog", BindingFlags.NonPublic | BindingFlags.Static);
+                var problems = (List<string>) typeof(ProblemReport).GetField("Problems", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                const string frames = "UnityEngine.StackTraceUtility:ExtractStackTrace ()\nAvatarBridge.YapsShaderPatcher:WriteAndVerify ()\n";
+                int had = problems.Count;
+                onLog.Invoke(null, new object[] { "Particle system meshes will only work with exactly one (1) sub mesh", frames, LogType.Error });
+                Check(problems.Count == had, "Unity's error about the scene, raised during a bake's import, is not counted against the bake");
+                Check(ProblemReport.RecentText().Contains("exactly one (1) sub mesh"), "but it stays in the console lines of a report");
+                onLog.Invoke(null, new object[] { "NullReferenceException: test", frames, LogType.Exception });
+                Check(problems.Count == had + 1, "a throw from the bake's own frames still is");
 
                 Directory.CreateDirectory(full);
                 File.WriteAllText(Path.Combine(full, "ConversionReport.md"), "# report");

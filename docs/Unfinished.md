@@ -333,6 +333,46 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 74. Plugs, props and sockets tested together: four fixes, and what is left. A user's report via Joe, 2026-12-12. SHIPPED in 5.0.8, in-game check owed; leftovers OPEN
+**Check:** on a rebuilt avatar, your own plug into your own socket seen in first person; a prop made
+from a plug that came off the avatar, held at that avatar's hips; a plug aimed at one hole with a
+second hole beside its base.
+
+The report: a prop bent toward the wearer's hip in game for the wearer only, and correctly in Unity.
+`Dev/Tests/YapsAtlasMatrixTest.cs` measures where a bent plug ends up with only the screen atlas to
+answer. It found the first three causes below; a bake that "failed" on another avatar found the
+fourth (`ProblemReportTest`). Each failed its test before the fix and passes after:
+- **Ranking.** The chain sorted sockets by distance alone, so a hole beside the base beat the one
+  the plug pointed at. It is now distance plus distance off the shaft's line (`yaps_resolve.cginc`).
+  Reach and engagement still use raw distance. The light tier is unchanged, for DPS parity.
+- **First person.** ChilloutVR's first-person copy switches off shadowless renderers whose name lacks
+  `[FPR]`. The writers, grab, clear, portal exits and socket readout were all shadowless, so the
+  wearer's own view lost them. They now carry `[FPR]`. An old grab or clear is renamed in place,
+  an old exit replaced.
+- **Props off an avatar.** A plug made a prop kept `_YAPS_SelfTag` 1, so its old owner's hip
+  sockets refused it. *Make prop* now copies such materials with -1.
+- **The report window.** It counted Unity's own errors, raised during our saves and imports, as
+  ours. It now counts only `[AvatarBridge]`/`[YAPS]` lines and throws from our frames.
+
+Left, each a `Known` case in the matrix unless noted:
+1. A held prop with the holder's hand ring at its base stays bent toward the ring even 1 m from any body.
+2. A socket under a non-uniformly scaled bone reads its facing skewed: 2 cm off the axis at (1, 1.4, 0.8).
+3. *Make prop* leaves the relay child (`YAPS Relay #n [FPR]`) on a prop made from an avatar's plug.
+   What it publishes with no owner is untested.
+4. A plug duplicated out of an avatar and re-baked without *Make prop* writes -1 into the material it
+   still shares with the avatar's plug. Not in the matrix.
+5. A socket placed at the avatar's root, not under a bone, does not follow the body. Not in the matrix.
+6. Shader Filtering is not exercised by the matrix.
+7. Portals are measured now (`portal one-way`, `portal two-way`): with a skinned plug on Two At Once
+   the second copy leaves the far hole 0.1 cm off its axis, the same one-way and both ways. Still
+   unconfirmed in game.
+8. Fixed in the same release: a name listed over all of full depth on one socket and ranged on
+   another was frozen by the ranged socket's curve, so the first socket's contact write never
+   showed. A shared name now rides the layer on every socket that lists it
+   (`SocketOwnParametersTest`). The same report asked why the depth trigger lists only the
+   socket's own depth: a ranged name is played by the animations layer by design, and two
+   sockets ranging one name play correctly in the editor. In-game check owed.
+
 ### 73. Portal travel length: a hole that leads on only after a set depth. A user via Joe, 2026-12-11. OPEN, idea
 Asked: "if you link holes, does it instantly go to the other side? if so, i recommend a settable
 offset", for all-the-way-through play. Today it is near instant: the second copy leaves the exit by
