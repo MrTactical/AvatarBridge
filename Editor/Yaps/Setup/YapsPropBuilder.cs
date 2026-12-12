@@ -70,6 +70,8 @@ namespace AvatarBridge
                 EditorUtility.SetDirty(s);
             }
 
+            if (plug != null) Unowned(root, o);
+
             // Transform move mode: physics only adds drift. Theft stays
             // allowed, or a socket's owner keeps the prop until respawn.
             bool fresh = root.GetComponent<CVRPickupObject>() == null;
@@ -113,6 +115,42 @@ namespace AvatarBridge
             o.Ok = true;
             o.Message = $"\"{root.name}\" is a prop: spawnable, pickup, collider.";
             return o;
+        }
+
+        // A plug taken off an avatar kept that avatar's "these sockets are mine" check, so the
+        // owner's hip sockets refused it and it stayed straight. A prop is worn by nobody. A copy
+        // of each material, so a plug still on the avatar keeps its own.
+        static void Unowned(GameObject root, Outcome o)
+        {
+            var copies = new Dictionary<Material, Material>();
+            Material Copy(Material m)
+            {
+                if (m == null || !m.HasProperty("_YAPS_SelfTag") || m.GetFloat("_YAPS_SelfTag") < 0) return m;
+                if (copies.TryGetValue(m, out var made)) return made;
+                string dir = YapsNativeBuilder.OutputRoot + "/" + YapsNativeBuilder.Sanitise(root.name);
+                YapsNativeBuilder.EnsureFolderPublic(dir);
+                made = new Material(m) { name = m.name + " (prop)" };
+                made.SetFloat("_YAPS_SelfTag", -1f);
+                AssetDatabase.CreateAsset(made, AssetDatabase.GenerateUniqueAssetPath(dir + "/" + YapsNativeBuilder.Sanitise(made.name) + ".mat"));
+                return copies[m] = made;
+            }
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                var now = mats.Select(Copy).ToArray();
+                if (now.SequenceEqual(mats)) continue;
+                r.sharedMaterials = now;
+                EditorUtility.SetDirty(r);
+            }
+            foreach (var p in root.GetComponentsInChildren<YapsPlug>(true))
+            {
+                foreach (var v in p.variants)
+                    if (v != null) v.material = Copy(v.material);
+                EditorUtility.SetDirty(p);
+            }
+            if (copies.Count == 0) return;
+            o.Notes.Add($"It came off an avatar, so {BridgeElements.Count(copies.Count, "material was", "materials were")} copied for the prop " +
+                        "with the avatar's own-socket check taken off: the avatar's hip sockets no longer turn it away.");
         }
 
         // Does this prop carry the channel already: one of its hosts is here.

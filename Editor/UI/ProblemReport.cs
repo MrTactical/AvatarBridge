@@ -49,8 +49,10 @@ namespace AvatarBridge
 
         static void OnLog(string condition, string stack, LogType type)
         {
+            // Unity re-checks the open scene on every save and import, so its own errors about the
+            // project (a particle mesh, a shader that is not ours) carry these frames: only a throw is ours.
             bool ours = condition.StartsWith("[AvatarBridge]") || condition.StartsWith("[YAPS]")
-                        || stack != null && stack.Contains("AvatarBridge.") && !stack.Contains("AvatarBridge.Regression");
+                        || type != LogType.Error && stack != null && stack.Contains("AvatarBridge.") && !stack.Contains("AvatarBridge.Regression");
             bool bad = type == LogType.Error || type == LogType.Exception || type == LogType.Assert;
             if (bad) System.Threading.Interlocked.Increment(ref _errors);
             else if (type == LogType.Warning) System.Threading.Interlocked.Increment(ref _warnings);

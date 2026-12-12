@@ -47,7 +47,7 @@ namespace AvatarBridge
             {
                 return null;
             }
-            var host = new GameObject("Atlas Writer (" + KindName(kind).ToLowerInvariant() + ")");
+            var host = new GameObject("Atlas Writer (" + KindName(kind).ToLowerInvariant() + ")" + Fpr);
             host.transform.SetParent(parent, false);
             host.AddComponent<MeshFilter>().sharedMesh = LevelQuads();
 
@@ -64,7 +64,7 @@ namespace AvatarBridge
             {
                 return null;
             }
-            var existing = root.Find(GrabName);
+            var existing = Renamed(root, GrabName);
             if (existing != null)
             {
                 return existing.gameObject;
@@ -80,7 +80,22 @@ namespace AvatarBridge
             return host;
         }
 
-        public const string GrabName = "YAPS Atlas Grab";
+        public const string GrabName = "YAPS Atlas Grab" + Fpr;
+
+        // ChilloutVR's first-person copy switches off every renderer that casts no shadow
+        // unless its name carries this, and these cast none: the wearer's own view lost its
+        // sockets and grab, so its plugs went to a light or stayed straight.
+        public const string Fpr = " [FPR]";
+
+        // One named before the mark, renamed so a rebuild keeps a single copy.
+        static Transform Renamed(Transform root, string name)
+        {
+            var t = root.Find(name);
+            if (t != null) return t;
+            t = root.Find(name.Substring(0, name.Length - Fpr.Length));
+            if (t != null) t.name = name;
+            return t;
+        }
 
         // Without a clear every cell reads occupied. One per room is enough, a
         // second is harmless. Placed in pixels, so import scale cannot reach it
@@ -92,7 +107,7 @@ namespace AvatarBridge
             {
                 return null;
             }
-            var existing = root.Find(ClearName);
+            var existing = Renamed(root, ClearName);
             if (existing != null)
             {
                 return existing.gameObject;
@@ -108,7 +123,7 @@ namespace AvatarBridge
             return host;
         }
 
-        public const string ClearName = "YAPS Atlas Clear";
+        public const string ClearName = "YAPS Atlas Clear" + Fpr;
 
         // A portal exit's writer, unkeyed: NumberWriters gives it the
         // entrance's number, so every door that renumbers rekeys it too.
@@ -144,14 +159,13 @@ namespace AvatarBridge
         // Skinned with no bones so its bounds can be the plug's box: Unity hands
         // a renderer the lights nearest its bounds, so it gets the plug's four.
         // Parented to the root bone so the box lands in the same place.
-        // "[FPR]": the first-person copy switches off shadowless renderers.
         public static SkinnedMeshRenderer AddRelay(Renderer plug, int n)
         {
             var shader = Shader.Find(RelayShader);
             if (plug == null || shader == null) return null;
             var skinned = plug as SkinnedMeshRenderer;
             var space = skinned != null && skinned.rootBone != null ? skinned.rootBone : plug.transform;
-            string name = RelayPrefix + n + " [FPR]";
+            string name = RelayPrefix + n + Fpr;
             var host = space.Find(name);
             if (host == null)
             {

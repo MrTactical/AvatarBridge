@@ -673,8 +673,8 @@ public class SpikePlug : EditorWindow
 
         // A converted avatar has the shipped clear, grab and writers; spike
         // copies beside them would mask a broken one. Reader only then.
-        bool shipped = root.Find("YAPS Atlas Clear") != null
-                       || root.Find("YAPS Atlas Grab") != null;
+        bool shipped = root.Find("YAPS Atlas Clear [FPR]") != null || root.Find("YAPS Atlas Clear") != null
+                       || root.Find("YAPS Atlas Grab [FPR]") != null || root.Find("YAPS Atlas Grab") != null;
 
         // Scale only beats frustum culling; countered so a scaled rig cannot shrink it.
         if (!shipped)

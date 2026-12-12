@@ -435,9 +435,10 @@ bool YapsFindRelaySocket(float3 plugOrigin, float reach,
 
 // The sort below moves whole entries by literal index.
 #define YAPS_CH_MOVE(a, b) sockD[a] = sockD[b]; sockP[a] = sockP[b]; sockF[a] = sockF[b]; sockK[a] = sockK[b];
-#define YAPS_CH_PUT(a) sockD[a] = d; sockP[a] = at; sockF[a] = fwd; sockK[a] = kind;
+#define YAPS_CH_PUT(a) sockD[a] = rank; sockP[a] = at; sockF[a] = fwd; sockK[a] = kind;
 #define YAPS_CH_SAME(a) (sockD[a] < 1e8 && distance(sockP[a], at) < same)
-#define YAPS_CH_REFINE(a) if (sockD[a] < 1e8 && all(sockP[a] == refineAt)) { sockP[a] = refined; sockD[a] = distance(refined, root); }
+#define YAPS_CH_RANK(p) (distance(p, root) + length(cross((p) - root, ax)))
+#define YAPS_CH_REFINE(a) if (sockD[a] < 1e8 && all(sockP[a] == refineAt)) { sockP[a] = refined; sockD[a] = YAPS_CH_RANK(refined); }
 
 // Reads the neighbourhood of the shaft's MIDPOINT, not its root, so a
 // radius-1 read covers the whole plug. No extra taps. lightAt is the light
@@ -465,6 +466,9 @@ YapsChain YapsResolveChain(float3 root, float3 axis, float worldLength, float3 l
 
     // Engagement's zero and the list's inclusion test; also rejects far-off hash collisions.
     float far = len * YAPS_ATLAS_REACH * 1.6;
+    // The list is ranked by distance plus distance off the shaft's line: by distance alone a
+    // socket beside the base beat the one the plug points at. Reach stays on distance.
+    float3 ax = dot(axis, axis) > 1e-10 ? normalize(axis) : float3(0, 0, 1);
 
     // Spelled out so the compiler sees every entry written. 1e9 / kind -1: empty.
     float3 sockP[YAPS_CHAIN_MAX] = { (float3)0, (float3)0, (float3)0, (float3)0 };
@@ -604,29 +608,30 @@ YapsChain YapsResolveChain(float3 root, float3 axis, float worldLength, float3 l
 
             if (scan == 1 && (YAPS_CH_SAME(0) || YAPS_CH_SAME(1) || YAPS_CH_SAME(2) || YAPS_CH_SAME(3)))
                 continue;
-            if (scan == 1 && d < sockD[3] && d < refineD) { refineD = d; refineAt = at; }
+            float rank = YAPS_CH_RANK(at);
+            if (scan == 1 && rank < sockD[3] && rank < refineD) { refineD = rank; refineAt = at; }
 
             // A hole's portal key rides in its kind's bits (a float >= 2), so the
             // sort moves it with no array of its own. 0 when unknown.
             if (kind > 0.5)
                 kind = asfloat(0x40000000 + (owner != 0 && ownIndex > 0 ? owner << 4 | ownIndex : 0));
 
-            // Insertion sort, nearest first: the order is the path. Written out:
+            // Insertion sort, best ranked first: the order is the path. Written out:
             // arrays stay in registers only with constant indices, which is why
             // YAPS_CHAIN_MAX is not a knob.
-            if (d < sockD[0])
+            if (rank < sockD[0])
             {
                 YAPS_CH_MOVE(3, 2) YAPS_CH_MOVE(2, 1) YAPS_CH_MOVE(1, 0) YAPS_CH_PUT(0)
             }
-            else if (d < sockD[1])
+            else if (rank < sockD[1])
             {
                 YAPS_CH_MOVE(3, 2) YAPS_CH_MOVE(2, 1) YAPS_CH_PUT(1)
             }
-            else if (d < sockD[2])
+            else if (rank < sockD[2])
             {
                 YAPS_CH_MOVE(3, 2) YAPS_CH_PUT(2)
             }
-            else if (d < sockD[3])
+            else if (rank < sockD[3])
             {
                 YAPS_CH_PUT(3)
             }
@@ -667,7 +672,7 @@ YapsChain YapsResolveChain(float3 root, float3 axis, float worldLength, float3 l
         chain.kind[i3] = min(sockK[i3], 1);
     }
 
-    chain.engaged = 1 - smoothstep(len * YAPS_ATLAS_REACH, far, sockD[0]);
+    chain.engaged = sockK[0] > -0.5 ? 1 - smoothstep(len * YAPS_ATLAS_REACH, far, distance(sockP[0], root)) : 0;
     return chain;
 }
 

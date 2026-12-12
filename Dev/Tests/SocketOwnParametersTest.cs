@@ -175,6 +175,32 @@ namespace AvatarBridge.Regression
             old.depthParameters.Add("#Old");
             YapsSocketReactions.BuildOwnParameters(old);
             Check(Writes(Trigger(old, "YAPS Depth"), "#Old"), "a name with no range rides the contact");
+
+            // Two holes ranging one name, and a third listing it over all of full depth: each drives
+            // it, not only the layer that comes last.
+            var holes = new[] { Socket(avatar, "HoleA"), Socket(avatar, "HoleB"), Socket(avatar, "HoleC") };
+            for (int i = 0; i < holes.Length; i++)
+            {
+                holes[i].depthReach = 0.3f;
+                holes[i].depthParameters.Add("#Shared");
+                if (i < 2) holes[i].depthParameterRanges.Add(new Vector2(0f, 0.6f));
+                YapsSocketReactions.BuildOwnParameters(holes[i]);
+            }
+            Check(!Writes(Trigger(holes[2], "YAPS Depth"), "#Shared"), "a name ranged on another socket leaves this one's contact");
+            foreach (var (hole, d, want) in new[] { (holes[0], 0.3f, 0.5f), (holes[1], 0.3f, 0.5f), (holes[2], 0.5f, 0.5f), (holes[0], 0.9f, 1f) })
+            {
+                animator.Rebind();
+                foreach (var h in holes) animator.SetFloat(YapsSocketReactions.Parameter(h), h == hole ? d : 0f);
+                animator.Update(0.02f);
+                animator.Update(0.02f);
+                float got = animator.GetFloat("#Shared");
+                Check(Mathf.Abs(got - want) < 0.02f, $"{hole.name} at {d:0.00}: shared #Shared plays {got:0.000}, wants {want:0.00}");
+            }
+
+            // Ranges taken back off both: every socket writes it from its contact again.
+            holes[0].depthParameterRanges[0] = holes[1].depthParameterRanges[0] = new Vector2(0f, 1f);
+            YapsSocketReactions.BuildOwnParameters(holes[1]);
+            Check(holes.All(h => Writes(Trigger(h, "YAPS Depth"), "#Shared")), "no range left on any socket: back on every contact");
         }
 
         static void Copies()
