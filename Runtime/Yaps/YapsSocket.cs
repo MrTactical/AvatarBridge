@@ -214,14 +214,16 @@ namespace AvatarBridge.Yaps
         // engages and bends before everything around it.
         static YapsPlug CarrierOf(Renderer r, YapsPlug[] plugs)
         {
-            YapsPlug carried = null;
+            // The plug whose own mesh it is wins over one that only lists it, as at bake time.
+            YapsPlug listed = null, carried = null;
             foreach (var plug in plugs)
             {
                 if (plug == null) continue;
-                if (plug.Carries(r)) return plug;
+                if (plug.Target == r) return plug;
+                if (listed == null && plug.Carries(r)) listed = plug;
                 if (carried == null && plug.transform.root == r.transform.root) carried = plug;
             }
-            return carried;
+            return listed ?? carried;
         }
 
         // Where the plug starts. Not the renderer's transform: a skinned renderer

@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. DONE on dev, not released; in-game check owed
+### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. DONE for 5.0.9, not released; in-game check owed
 **Check:** an avatar with Floor Adjuster *by scale*, converted with **Apply Floor Adjuster** on,
 stands at the adjusted height in ChilloutVR with its limbs the right size (only *by skeleton* has been
 worn, by kneesox's friend); a plug with a sheath in **Extra Renderers** bends as one piece in game.
@@ -350,8 +350,13 @@ these changes, after an independent review of each:
   all, or outside the avatar is named in the bake notes instead of being baked as the whole mesh.
   Slots are weighed at the level the main mesh found its bones, never climbed to the body.
 
-Tests: `FloorAdjusterTest` (Run and RunUi) and `PlugExtraRenderersTest` (Run and RunUi), with
-stand-in Floor Adjuster components; the real plugin is not installed here.
+A second review found the off path skipped putting the scale back on an avatar with no humanoid
+rig while reporting it done (failed on the old code, passes now), and the rig pass blamed the
+user's armature for the planned move. Both fixed, with the report wording.
+
+Tests: `FloorAdjusterTest` (Run and RunUi) and `PlugExtraRenderersTest` (Run and RunUi).
+`FloorAdjusterTest` uses the real plugin where it is installed (1.1.2, in one project, both
+modes, on and off, off with Modular Avatar forcing the bake) and stand-ins elsewhere.
 
 ### 74. Plugs, props and sockets tested together: four fixes, and what is left. A user's report via Joe, 2026-12-12. SHIPPED in 5.0.8, in-game check owed; leftovers OPEN
 **Check:** on a rebuilt avatar, your own plug into your own socket seen in first person; a prop made

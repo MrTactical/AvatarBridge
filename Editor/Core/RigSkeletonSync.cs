@@ -16,29 +16,6 @@ namespace AvatarBridge
 
         public static void Run(BridgeContext ctx)
         {
-            var animator = ctx.Target.GetComponentInChildren<Animator>(true);
-            if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
-            {
-                return;
-            }
-            var root = animator.transform;
-            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            if (hips == null || !hips.IsChildOf(root))
-            {
-                return;
-            }
-
-            var description = animator.avatar.humanDescription;
-            var skeleton = description.skeleton.ToArray();
-            if (skeleton.Length < 2)
-            {
-                return;
-            }
-            var chain = new List<Transform>();
-            for (var t = hips; t != root; t = t.parent)
-            {
-                chain.Insert(0, t);
-            }
             // Floor Adjuster moved the body on purpose, so every way out below says the move is unmatched.
             bool floor = FloorAdjusterSupport.ForceRigSync(ctx);
             void FloorUnmatched(string why)
@@ -47,6 +24,33 @@ namespace AvatarBridge
                     ctx.Report.Warning("Floor Adjuster", "Humanoid rig could not follow the floor adjustment",
                         why + " The body is moved but the rig is not, so in game the animator puts the hips back " +
                         "where the rig has them. Untick \"Apply Floor Adjuster\" and convert again, or fix the rig.");
+            }
+
+            var animator = ctx.Target.GetComponentInChildren<Animator>(true);
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
+            {
+                FloorUnmatched("The converted avatar has no humanoid rig.");
+                return;
+            }
+            var root = animator.transform;
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (hips == null || !hips.IsChildOf(root))
+            {
+                FloorUnmatched("The rig's hips are missing or outside the avatar.");
+                return;
+            }
+
+            var description = animator.avatar.humanDescription;
+            var skeleton = description.skeleton.ToArray();
+            if (skeleton.Length < 2)
+            {
+                FloorUnmatched("The rig records no skeleton.");
+                return;
+            }
+            var chain = new List<Transform>();
+            for (var t = hips; t != root; t = t.parent)
+            {
+                chain.Insert(0, t);
             }
 
             // Root entry aside, so a renamed clone root cannot stand in for an armature.
@@ -98,7 +102,8 @@ namespace AvatarBridge
             description.skeleton = skeleton;
 
             float off = was.y - now.y;
-            string cost = $"The rig put the hips {was.y:0.00} m up and the body has them at {now.y:0.00} m, so once " +
+            // With Floor Adjuster the gap is the move itself, which FloorUnmatched explains.
+            string cost = floor ? "" : $"The rig put the hips {was.y:0.00} m up and the body has them at {now.y:0.00} m, so once " +
                 $"the animator ran, in Play mode and in game, the avatar {(off > 0 ? "floated" : "sank")} about " +
                 $"{Mathf.Abs(off) * 100f:0} cm {(off > 0 ? "above" : "into")} the floor and full-body tracking " +
                 "calibrated against the wrong height.";
@@ -133,9 +138,14 @@ namespace AvatarBridge
             JawUnmapper.Reattach(animator, rebuilt, layers);
             EditorUtility.SetDirty(animator);
 
-            ctx.Report.Converted(Category, "Humanoid rig matched to the armature",
-                $"{string.Join(", ", changed)} moved or scaled after the rig was made. {cost} Rebuilt from the " +
-                "armature as it stands; the limbs keep the rig's own T-pose. Your source avatar is untouched.");
+            if (floor)
+                ctx.Report.Converted(Category, "Humanoid rig rebuilt to the floor adjustment",
+                    $"Floor Adjuster moved {string.Join(", ", changed)}. Rebuilt from the armature as it stands; " +
+                    "the limbs keep the rig's own T-pose. Your source avatar is untouched.");
+            else
+                ctx.Report.Converted(Category, "Humanoid rig matched to the armature",
+                    $"{string.Join(", ", changed)} moved or scaled after the rig was made. {cost} Rebuilt from the " +
+                    "armature as it stands; the limbs keep the rig's own T-pose. Your source avatar is untouched.");
         }
 
         static string Format(Vector3 v) => Mathf.Approximately(v.x, v.y) && Mathf.Approximately(v.y, v.z)

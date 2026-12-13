@@ -154,6 +154,19 @@ namespace AvatarBridge.Regression
                     Check(plug.extraRenderers.Count == 1, $"pressing it adds a row (has {plug.extraRenderers.Count})");
                     mounted.Pump(20);
                     Check(list.panel != null, "the inspector settles after the press");
+                    // A fresh inspector reads the list as saved, opened.
+                    plug.extraRenderers[0] = body;
+                    mounted.Dispose();
+                    mounted = UiOffscreenProbe.Mount(typeof(UiOffscreenProbe.Inspector), 420, 2600, false);
+                    mounted.Pump(6);
+                    var reread = mounted.Content.Query<ListView>().ToList()
+                        .FirstOrDefault(l => l.bindingPath == nameof(YapsPlug.extraRenderers));
+                    var fold = reread?.Q<Foldout>();
+                    if (fold != null) fold.value = true;
+                    mounted.Pump(6);
+                    Check(reread != null && reread.Query<UnityEditor.UIElements.ObjectField>().ToList().Any(o => o.value == body),
+                        "a fresh inspector shows the row");
+                    UiOffscreenProbe.ShotIfAsked(mounted, 420, 2600, "plug-extra-renderers");
                 }
             }
             catch (System.Exception e)

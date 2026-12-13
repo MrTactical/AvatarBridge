@@ -8,8 +8,9 @@ using UnityEngine.UIElements;
 using VRC.SDK3.Avatars.Components;
 
 // Stand-ins named as Floor Adjuster's components, which the converter reads by type name.
-// The plugin itself is not here, so the bake changes nothing: the by-scale case scales the
-// source by hand the way the plugin would.
+// With the plugin installed the test uses its real components instead, and the bake really
+// moves and scales; without it the bake changes nothing, so the by-scale case scales the
+// source by hand the way the plugin would and the cases that need the bake are skipped.
 namespace Narazaka.VRChat.FloorAdjuster
 {
     public class SkeletalFloorAdjuster : MonoBehaviour, VRC.SDKBase.IEditorOnly { }
@@ -46,6 +47,11 @@ namespace AvatarBridge.Regression
                     Check(Near(HipsY(cvr), 1f), $"and the hips stay ({HipsY(cvr):0.###})");
                 }
 
+                Debug.Log(RealPlugin ? "[FloorAdjusterTest] with the real Floor Adjuster plugin"
+                    : "[FloorAdjusterTest] with stand-ins: the by-scale-off cases need the real plugin and are skipped");
+                if (RealPlugin && WithModularAvatar == null)
+                    Debug.Log("[FloorAdjusterTest] no Modular Avatar: the by-scale-off cases are skipped");
+
                 // By skeleton, off: the avatar stands where the model puts it.
                 {
                     var (src, hips) = Humanoid("Floor Test Off", made);
@@ -54,6 +60,8 @@ namespace AvatarBridge.Regression
                     Check(report.Entries.Any(e => e.Category == "Floor Adjuster" && e.Status == ReportStatus.Skipped),
                         "off: reported as found and left off");
                     Check(Near(HipsY(cvr), 1f), $"off: the hips stay ({HipsY(cvr):0.###})");
+                    var view = cvr.GetComponent<CVRAvatar>().viewPosition;
+                    Check(Near(view.y, 1.6f), $"off: the viewpoint stays ({view.y:0.###})");
                 }
 
                 // By skeleton, on: 20 cm up, the rig and the viewpoint with it.
@@ -77,10 +85,12 @@ namespace AvatarBridge.Regression
                 {
                     var (src, hips) = Humanoid("Floor Test Scale", made);
                     var armature = hips.parent;
-                    var adjuster = armature.gameObject.AddComponent<Narazaka.VRChat.FloorAdjuster.FloorAdjuster>();
-                    adjuster.Hips = hips;
-                    armature.localScale = Vector3.one * 1.25f;
-                    hips.localScale = Vector3.one * 0.8f;
+                    ByScale(armature, hips);
+                    if (!RealPlugin)
+                    {
+                        armature.localScale = Vector3.one * 1.25f;
+                        hips.localScale = Vector3.one * 0.8f;
+                    }
                     var (report, cvr) = Convert(src, true, made);
                     Check(report.Entries.Any(e => e.Category == "Floor Adjuster" && e.Status == ReportStatus.Converted),
                         "by scale: reported as applied: " + Entries(report));
@@ -90,6 +100,44 @@ namespace AvatarBridge.Regression
                     Check(Near(a.scale.x, 1.25f) && Near(h.scale.x, 0.8f),
                         $"the rig records the armature at {a.scale.x:0.###} and the hips at {h.scale.x:0.###}");
                     Check(Near(HipsY(cvr), 1.25f), $"the hips stand at the scaled height ({HipsY(cvr):0.###})");
+                    if (RealPlugin)
+                    {
+                        var view = cvr.GetComponent<CVRAvatar>().viewPosition;
+                        Check(Near(view.y, 1.85f), $"by scale: the viewpoint moved with it ({view.y:0.###})");
+                    }
+                }
+
+                // By scale, off, on a Modular Avatar avatar: the bake runs for MA and scales the
+                // armature anyway; it is put back.
+                if (RealPlugin && WithModularAvatar != null)
+                {
+                    var (src, hips) = Humanoid("Floor Test Scale Off", made);
+                    src.AddComponent(WithModularAvatar);
+                    ByScale(hips.parent, hips);
+                    var (report, cvr) = Convert(src, false, made);
+                    var armature = cvr.transform.Find("Armature");
+                    Check(Near(armature.localScale.x, 1f), $"by scale, off: the armature's scale is put back ({armature.localScale.x:0.###})");
+                    Check(Near(HipsY(cvr), 1f), $"by scale, off: the hips stay ({HipsY(cvr):0.###})");
+                    var view = cvr.GetComponent<CVRAvatar>().viewPosition;
+                    Check(Near(view.y, 1.6f), $"by scale, off: the viewpoint stays ({view.y:0.###})");
+                }
+
+                // By scale, off, no humanoid rig: the scale needs no rig, so it is put back all the same.
+                if (RealPlugin && WithModularAvatar != null)
+                {
+                    var (src, hips) = Humanoid("Floor Test Scale Generic", made);
+                    src.AddComponent(WithModularAvatar);
+                    src.GetComponent<Animator>().avatar = null;
+                    // Without a rig or a mesh every bone counts as unused and is pruned.
+                    var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Object.DestroyImmediate(cube.GetComponent<Collider>());
+                    cube.transform.SetParent(hips, false);
+                    ByScale(hips.parent, hips);
+                    var (report, cvr) = Convert(src, false, made);
+                    var armature = cvr.transform.Find("Armature");
+                    Check(armature != null, "no humanoid rig, off: the copy keeps its armature: "
+                        + string.Join(", ", cvr.GetComponentsInChildren<Transform>(true).Take(6).Select(t => t.name)) + " / " + Entries(report));
+                    if (armature != null) Check(Near(armature.localScale.x, 1f), $"no humanoid rig, off: the armature's scale is put back ({armature.localScale.x:0.###})");
                 }
             }
             catch (System.Exception e)
@@ -144,6 +192,7 @@ namespace AvatarBridge.Regression
                 var toggle = Toggle(mounted);
                 Check(toggle != null && !toggle.value, "the toggle shows, off");
                 Check(Notice(mounted, "found and off"), "with the off notice");
+                UiOffscreenProbe.ShotIfAsked(mounted, 520, 2600, "floor-adjuster-off");
                 if (toggle != null)
                 {
                     toggle.value = true;
@@ -153,6 +202,7 @@ namespace AvatarBridge.Regression
                     var after = Toggle(mounted);
                     Check(after != null && after.value, "the rebuilt toggle shows it on");
                     Check(Notice(mounted, "will be applied"), "and the notice says it will be applied");
+                    UiOffscreenProbe.ShotIfAsked(mounted, 520, 2600, "floor-adjuster-on");
                     if (after != null)
                     {
                         mounted.Pump(20);
@@ -197,8 +247,32 @@ namespace AvatarBridge.Regression
             var floor = new GameObject("FloorAdjuster");
             floor.transform.SetParent(src.transform, false);
             floor.transform.localPosition = new Vector3(0, y, 0);
-            floor.AddComponent<Narazaka.VRChat.FloorAdjuster.SkeletalFloorAdjuster>();
+            floor.AddComponent(Type("SkeletalFloorAdjuster"));
         }
+
+        // Height 0.25 over hips 1 m above the armature: the plugin scales by 1.25.
+        static void ByScale(Transform armature, Transform hips)
+        {
+            var adjuster = armature.gameObject.AddComponent(Type("FloorAdjuster"));
+            adjuster.GetType().GetField("Hips").SetValue(adjuster, hips);
+            adjuster.GetType().GetField("Height").SetValue(adjuster, 0.25f);
+        }
+
+        // The plugin's own component when it is installed, else the stand-in in this file.
+        static System.Type Type(string name)
+        {
+            var full = "Narazaka.VRChat.FloorAdjuster." + name;
+            return System.AppDomain.CurrentDomain.GetAssemblies()
+                .Where(a => a != typeof(FloorAdjusterTest).Assembly)
+                .Select(a => a.GetType(full)).FirstOrDefault(t => t != null)
+                ?? typeof(FloorAdjusterTest).Assembly.GetType(full);
+        }
+
+        // Any MA component makes the bake run with the option off; this one does nothing alone.
+        static System.Type WithModularAvatar => System.AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType("nadena.dev.modular_avatar.core.ModularAvatarParameters")).FirstOrDefault(t => t != null);
+
+        static bool RealPlugin => Type("FloorAdjuster").Assembly != typeof(FloorAdjusterTest).Assembly;
 
         // Fifteen required bones and a chest, rig built from the hierarchy as it stands.
         static (GameObject, Transform) Humanoid(string name, List<GameObject> made)
@@ -269,7 +343,7 @@ namespace AvatarBridge.Regression
         }
 
         static string Entries(BridgeReport r) => string.Join(" / ", r.Entries
-            .Where(e => e.Category == "Floor Adjuster" || e.Category == "Humanoid rig").Select(e => $"{e.Status} {e.Subject}"));
+            .Where(e => e.Category == "Floor Adjuster" || e.Category == "Humanoid rig" || e.Category == "Modular Avatar").Select(e => $"{e.Status} {e.Subject}"));
 
         static bool Near(float a, float b) => Mathf.Abs(a - b) < 0.005f;
 

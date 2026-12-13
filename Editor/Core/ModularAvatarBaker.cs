@@ -95,7 +95,9 @@ namespace AvatarBridge
                 return null;
             }
 
-            report.Converted(Category, "Avatar baked with Modular Avatar / NDMF before conversion",
+            report.Converted(Category, ma
+                    ? "Avatar baked with Modular Avatar / NDMF before conversion"
+                    : "Avatar baked with NDMF for its Floor Adjuster",
                 $"via {description}");
             return baked;
         }
@@ -255,11 +257,12 @@ namespace AvatarBridge
                 // The Animator was bound before the bake scaled anything, and would put the
                 // old scale back at its next rebind: bound again to the scene as it stands.
                 if (bakedAnimator != null) Rebind(bakedAnimator, bakedAnimator.avatar, null);
-                Of(ctx).ForceRigSync = true;
+                Of(ctx).ForceRigSync = bakedAnimator != null;
                 ctx.Report.Converted(Category, "Floor Adjuster (by scale) applied",
                     "The NDMF bake scaled the armature and the hips as it does on a VRChat upload, which moves " +
-                    "the body in the scene. The humanoid rig is rebuilt to the moved body, so ChilloutVR's " +
-                    "animator and IK both stand it at the new height.");
+                    "the body in the scene. " + (bakedAnimator != null
+                        ? "The humanoid rig is rebuilt to the moved body, so ChilloutVR's animator and IK both stand it at the new height."
+                        : "The avatar has no humanoid rig, so there is no rig to rebuild."));
                 return;
             }
 
@@ -319,21 +322,23 @@ namespace AvatarBridge
         {
             var st = Of(ctx);
             bool lost = false;
-            if (bakedAnimator != null && sourceAnimator != null && sourceAnimator.avatar != null)
+            var bakedDescriptorRoot = baked.GetComponentInChildren<VRCAvatarDescriptor>(true);
+            var bakedRoot = bakedDescriptorRoot != null ? bakedDescriptorRoot.transform : baked.transform;
+            void Restore()
             {
-                var bakedDescriptorRoot = baked.GetComponentInChildren<VRCAvatarDescriptor>(true);
-                var bakedRoot = bakedDescriptorRoot != null ? bakedDescriptorRoot.transform : baked.transform;
-                Rebind(bakedAnimator, sourceAnimator.avatar, () =>
-                {
-                    if (!st.FloorByScale) return;
-                    var armature = st.ArmaturePath != null ? bakedRoot.Find(st.ArmaturePath) : null;
-                    var hips = st.HipsPath != null ? bakedRoot.Find(st.HipsPath) : null;
-                    if (armature != null && st.ArmaturePath.Length > 0) armature.localScale = st.ArmatureScale;
-                    if (hips != null) hips.localScale = st.HipsScale;
-                    // Find reads a slash in a name as a path step, so such a name is not found.
-                    lost = (st.ArmaturePath?.Length > 0 && armature == null) || (st.HipsPath != null && hips == null);
-                });
+                if (!st.FloorByScale) return;
+                var armature = st.ArmaturePath == null ? null : st.ArmaturePath.Length == 0 ? bakedRoot : bakedRoot.Find(st.ArmaturePath);
+                var hips = st.HipsPath != null ? bakedRoot.Find(st.HipsPath) : null;
+                if (armature != null) armature.localScale = st.ArmatureScale;
+                if (hips != null) hips.localScale = st.HipsScale;
+                // Find reads a slash in a name as a path step, so such a name is not found.
+                lost = (st.ArmaturePath != null && armature == null) || (st.HipsPath != null && hips == null);
             }
+            // The scale needs no rig; a humanoid one is bound again around it so it keeps the source pose.
+            if (bakedAnimator != null && sourceAnimator != null && sourceAnimator.avatar != null)
+                Rebind(bakedAnimator, sourceAnimator.avatar, Restore);
+            else
+                Restore();
             if (lost)
                 ctx.Report.Warning(Category, "Floor Adjuster's scale could not be put back",
                     "The bake scaled the armature and the hips, and one of them was not found again by name in the " +
