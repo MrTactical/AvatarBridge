@@ -39,10 +39,21 @@ namespace AvatarBridge
             {
                 chain.Insert(0, t);
             }
+            // Floor Adjuster moved the body on purpose, so every way out below says the move is unmatched.
+            bool floor = FloorAdjusterSupport.ForceRigSync(ctx);
+            void FloorUnmatched(string why)
+            {
+                if (floor)
+                    ctx.Report.Warning("Floor Adjuster", "Humanoid rig could not follow the floor adjustment",
+                        why + " The body is moved but the rig is not, so in game the animator puts the hips back " +
+                        "where the rig has them. Untick \"Apply Floor Adjuster\" and convert again, or fix the rig.");
+            }
+
             // Root entry aside, so a renamed clone root cannot stand in for an armature.
             var index = chain.Select(t => System.Array.FindIndex(skeleton, 1, skeleton.Length - 1, b => b.name == t.name)).ToArray();
             if (index.Any(i => i < 0))
             {
+                FloorUnmatched("An object between the avatar root and the hips is not in the humanoid rig.");
                 return;   // a parent the rig never knew: the animator could not bind it either
             }
 
@@ -54,7 +65,8 @@ namespace AvatarBridge
             Vector3 was = recorded.MultiplyPoint3x4(Vector3.zero);
             Vector3 now = root.InverseTransformPoint(hips.position);
             // A percent of the hips' height: a millimetre on a small avatar is a centimetre on a large one.
-            if ((was - now).magnitude <= 0.01f * Mathf.Max(now.magnitude, 0.01f))
+            // Floor Adjuster moved the body on purpose: matched however small the move.
+            if (!floor && (was - now).magnitude <= 0.01f * Mathf.Max(now.magnitude, 0.01f))
             {
                 return;
             }
@@ -65,7 +77,10 @@ namespace AvatarBridge
                 var t = chain[k];
                 var bone = skeleton[index[k]];
                 bool hipsBone = t == hips;
-                if (bone.position != t.localPosition || (!hipsBone && (bone.rotation != t.localRotation || bone.scale != t.localScale)))
+                // Floor Adjuster by scale un-scales the hips against the armature; the rig takes both,
+                // or every bone below the hips comes out that much larger than the body.
+                bool scale = !hipsBone || floor;
+                if (bone.position != t.localPosition || (scale && bone.scale != t.localScale) || (!hipsBone && bone.rotation != t.localRotation))
                 {
                     changed.Add(t.localScale == Vector3.one ? $"\"{t.name}\"" : $"\"{t.name}\" (scale {Format(t.localScale)})");
                 }
@@ -73,6 +88,9 @@ namespace AvatarBridge
                 if (!hipsBone)
                 {
                     bone.rotation = t.localRotation;
+                }
+                if (scale)
+                {
                     bone.scale = t.localScale;
                 }
                 skeleton[index[k]] = bone;
@@ -90,12 +108,13 @@ namespace AvatarBridge
             {
                 ctx.Report.Warning(Category, "Humanoid rig does not match the armature and cannot be rebuilt",
                     $"\"{ambiguous}\" appears more than once. Rename the duplicate and convert again. " + cost);
+                FloorUnmatched($"\"{ambiguous}\" appears more than once in the avatar.");
                 return;
             }
 
             // Detached first, as in JawUnmapper, so the old rig does not validate the build.
             var previous = animator.avatar;
-            var layers = JawUnmapper.Detach(animator);
+            var layers = JawUnmapper.Detach(animator, floor);
             var rebuilt = AvatarBuilder.BuildHumanAvatar(root.gameObject, description);
             if (rebuilt == null || !rebuilt.isValid)
             {
@@ -107,6 +126,7 @@ namespace AvatarBridge
                 ctx.Report.Warning(Category, "Humanoid rig does not match the armature and cannot be rebuilt",
                     "Unity refused the rebuild; the console says which check failed. Undo the scale or move on " +
                     $"{string.Join(", ", changed)} and set it in the model's import settings instead. " + cost);
+                FloorUnmatched("Unity refused the rebuilt rig.");
                 return;
             }
             JawUnmapper.SaveRig(ctx, rebuilt, previous.name, "_Matched", out _);

@@ -459,6 +459,7 @@ namespace AvatarBridge
         static void PrepareTarget(BridgeContext ctx)
         {
             var source = ctx.SourceDescriptor.gameObject;
+            FloorAdjusterSupport.Capture(ctx, source);
 
             // Unbaked, every Fury feature is lost. Fury's bake runs NDMF too, covering MA as well.
             {
@@ -491,7 +492,7 @@ namespace AvatarBridge
 
             // MA without VRCFury: NDMF's manual bake applies MA and returns a copy.
             {
-                var baked = ModularAvatarBaker.TryBake(ctx.SourceDescriptor, ctx.Report);
+                var baked = ModularAvatarBaker.TryBake(ctx.SourceDescriptor, ctx.Report, ctx.Settings.applyFloorAdjuster);
                 if (baked != null)
                 {
                     AdoptBakedCopy(ctx, baked, source);
@@ -503,6 +504,8 @@ namespace AvatarBridge
                         "MA-driven features will be missing from the result. " + ModularAvatarBaker.ManualInstruction);
                 }
             }
+
+            FloorAdjusterSupport.NotBaked(ctx);
 
             if (ctx.Settings.cloneAvatar)
             {
@@ -527,6 +530,7 @@ namespace AvatarBridge
             ctx.Target.name = source.name + " (ChilloutVR)";
             ctx.Target.SetActive(true);
             Undo.RegisterCreatedObjectUndo(ctx.Target, "AvatarBridge conversion");
+            FloorAdjusterSupport.AfterBake(ctx, source, ctx.Target);
         }
 
         static void DetachCrashingController(BridgeContext ctx)

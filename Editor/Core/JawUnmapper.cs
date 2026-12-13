@@ -95,7 +95,7 @@ namespace AvatarBridge
 
             // Detached first, or BuildHumanAvatar validates against the old rig, not the description.
             var previous = animator.avatar;
-            var layers = Detach(animator);
+            var layers = Detach(animator, FloorAdjusterSupport.ForceRigSync(ctx));
             var rebuilt = AvatarBuilder.BuildHumanAvatar(root, description);
 
             // Live hierarchy as fallback: current, but in the current pose rather than the T-pose.
@@ -153,13 +153,18 @@ namespace AvatarBridge
         // The descriptor's inspector drops the Additive and Gesture layers from an avatar with
         // no humanoid rig and adds them back empty once it has one, so a rig detached for a
         // rebuild cost both layers their controllers. Detach and reattach through these.
-        internal static VRCAvatarDescriptor.CustomAnimLayer[] Detach(Animator animator)
+        internal static VRCAvatarDescriptor.CustomAnimLayer[] Detach(Animator animator, bool keepPose = false)
         {
             var descriptor = animator.GetComponent<VRCAvatarDescriptor>();
             var layers = descriptor != null && descriptor.baseAnimationLayers != null
                 ? (VRCAvatarDescriptor.CustomAnimLayer[])descriptor.baseAnimationLayers.Clone()
                 : null;
+            // Clearing the rig makes the Animator write back the pose it recorded when it was
+            // bound, undoing anything moved since. keepPose (a Floor Adjuster move) puts the
+            // scene back, so the rebuild and the reattached rig take the pose as it is.
+            var pose = keepPose ? FloorAdjusterSupport.Snapshot(animator.transform) : null;
             animator.avatar = null;
+            if (pose != null) FloorAdjusterSupport.Restore(pose);
             return layers;
         }
 

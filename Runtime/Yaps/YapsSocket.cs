@@ -218,7 +218,7 @@ namespace AvatarBridge.Yaps
             foreach (var plug in plugs)
             {
                 if (plug == null) continue;
-                if (plug.Target == r) return plug;
+                if (plug.Carries(r)) return plug;
                 if (carried == null && plug.transform.root == r.transform.root) carried = plug;
             }
             return carried;
