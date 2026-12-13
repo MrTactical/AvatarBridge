@@ -3221,7 +3221,8 @@ them.
   [CVR Eye & Face Tracking](https://github.com/DragonSkyRunner/ChilloutVR-Facetracking-Animator-Package),
   bundled under `Assets/AvatarBridge/FaceTracking` and redistributed with the author's permission.
   All rights remain theirs; credit them if you reuse it.
-- **Kneesox**: the face tracking fixer that the built face tracking shapes come from.
+- **Kneesox**: the face tracking fixer that the built face tracking shapes come from, and the
+  patches behind Floor Adjuster support and a YAPS plug's Extra Renderers (5.0.9).
 - **[VRCFury](https://vrcfury.com/)'s SPS**: YAPS is inspired by it. The idea of bending a mesh
   toward a socket it finds at runtime is theirs. None of its code is used, which is why YAPS has its
   own name.
