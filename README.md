@@ -324,6 +324,21 @@ while **Penetration** is **Convert to YAPS (recommended)**.
 
 </details>
 
+### Floor Adjuster
+
+Narazaka's Floor Adjuster raises or lowers an avatar in VRChat. It acts only during a VRChat build,
+and its way of doing it does nothing in ChilloutVR, so AvatarBridge applies it only when you ask.
+
+- **Apply Floor Adjuster** shows under the avatar field when the avatar carries one. Off by default.
+- **On:** the converted body moves by the same amount and the humanoid rig is rebuilt to match, so
+  ChilloutVR's animator and IK stand it at that height. The viewpoint moves with it. Both modes
+  work, *by skeleton* and *by scale*. Needs NDMF (Modular Avatar includes it).
+- **Off:** the avatar keeps the model's own height. If a VRCFury or Modular Avatar bake ran Floor
+  Adjuster anyway, what it changed is put back.
+- **Check the feet in the converted copy.** A misplaced FloorAdjuster object moves the whole avatar
+  by the same mistake.
+- Read by its component names in version 1.1. A later version that renames them is not seen.
+
 ### GoGo Loco
 
 - **Removed by default** (**Remove GoGo Loco (recommended)**, under **Automated options**).
@@ -1145,6 +1160,7 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 |---|---|---|
 | See it work | **Preview into a hole**, **Preview through a ring**, **In-game readout** | See [Testing it](#testing-it) |
 | Mesh | The mesh, **Root Bone** | For a skinned mesh, the bone the shaft grows from. Leave it empty for a mesh that is only the plug |
+| Mesh | **Extra Renderers** | More skinned meshes that bend as one with the plug: a sheath, a skin layer, a toy over it. See below |
 | Mesh | **Two At Once** | A second copy of the plug. See [Two at once](#two-at-once) |
 | Mesh | *Measurement* | Flip the axis or override the length when the measurement is wrong |
 | How it moves | *Shape at rest* | Curvature, a second bend near the tip, stiffness at the base |
@@ -1160,6 +1176,12 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 
 - **Knobs are live.** They write straight to the plug's material, and the material's own YAPS panel
   writes back. Mesh, bone and measurement changes need a re-bake.
+- **Extra Renderers.** The bake already takes other meshes weighted along the shaft. List a mesh
+  here when it is left out, such as one that touches only the plug's root bone, or when **Material
+  Slot** is set. Each listed mesh takes the plug's frame, length, knobs and menu toggle, and must be a
+  skinned mesh on the same avatar with weight on the plug's bones. One that cannot join is named in
+  the bake message. Taking a mesh off the list does not un-bake it: **Remove this plug**, then bake
+  again. The main mesh must be skinned too.
 - **Toy Mod Length** (on by default) gives toy mods a hidden mesh of the plug's real length to
   measure, so a toy answers the plug and not the body. A plug set up before 5.0 gets it at its
   next bake.
@@ -1853,6 +1875,8 @@ all**, and change a setting by hand only when you know why.
 
 - Labels below match the window word for word.
 - Settings are remembered between avatars and between projects on this PC.
+- **Apply Floor Adjuster** (off) sits under the avatar field and shows only for an avatar that
+  carries a Floor Adjuster. See [Floor Adjuster](#floor-adjuster).
 - The **Find a setting** box in step 2 searches Physics, Manual options and Automated options by
   label or tooltip, and opens the fold that holds the match.
 

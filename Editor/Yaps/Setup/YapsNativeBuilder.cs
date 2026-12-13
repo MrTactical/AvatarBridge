@@ -365,7 +365,7 @@ namespace AvatarBridge
             // And every OTHER mesh the same bones move. One plug, one frame,
             // a bake each.
             var meshes = new List<(Renderer, YapsBaker.Result)> { (renderer, result) };
-            int alsoMats = MirrorToRenderers(plug, renderer, result, dir, report, out int alsoMeshes, meshes, size);
+            int alsoMats = MirrorToRenderers(plug, renderer, result, dir, report, out int alsoMeshes, meshes, size, o.Notes);
             // The report is not shown from here, so the notes are. A coarse
             // first mesh stops every mesh; a coarse second one stops alone.
             if (result.PortalSpan < 0f) o.Notes.Add(YapsBaker.CoarseNote);
@@ -1597,32 +1597,85 @@ namespace AvatarBridge
         // stay rigid while the rest bends. Each gets its OWN bake but shares
         // the primary's FRAME and LENGTH. Not when the author named a slot. A
         // converted plug takes its recorded meshes: its marker object has no
-        // bones under it for the chain tests.
+        // bones under it for the chain tests. Meshes in Extra Renderers join
+        // either way.
         static int MirrorToRenderers(YapsPlug plug, Renderer primaryRenderer, YapsBaker.Result primary,
-            string dir, BridgeReport report, out int meshes, List<(Renderer, YapsBaker.Result)> joined, float size)
+            string dir, BridgeReport report, out int meshes, List<(Renderer, YapsBaker.Result)> joined, float size,
+            List<string> notes = null)
         {
             meshes = 0;
-            if (plug == null || plug.materialSlot >= 0) return 0;
+            if (plug == null) return 0;
+            var listed = new HashSet<SkinnedMeshRenderer>(plug.Extras.Where(r => r != primaryRenderer));
+            if (primary == null || !primary.FromSkinnedMesh)
+            {
+                if (listed.Count > 0)
+                    notes?.Add($"{BridgeElements.Count(listed.Count, "extra mesh was", "extra meshes were")} not baked: " +
+                               "the plug's main mesh is a plain mesh, and only a skinned main mesh can share its frame " +
+                               "with others. Make a skinned mesh the plug's Renderer.");
+                return 0;
+            }
             bool converted = plug.converted;
-            if (!converted && plug.rootBone == null) return 0;
-            if (primary == null || !primary.FromSkinnedMesh) return 0;
+            // Automatic sweep: not when the author named a slot, nor with no chain to follow.
+            bool sweep = plug.materialSlot < 0 && (converted || plug.rootBone != null);
+            if (!sweep && listed.Count == 0) return 0;
             var root = AvatarRoot(plug.transform);
+            var chain = primary.Root != null ? primary.Root : plug.rootBone != null ? plug.rootBone : plug.transform;
+            // Where the main mesh found its bones: from an empty under a bone, that bone. A listed
+            // mesh is weighed against the same bones, never climbed on its own to the body's.
+            var level = chain;
+            if (primaryRenderer is SkinnedMeshRenderer main && main.bones != null)
+                while (level.parent != null && !main.bones.Any(b => b != null && (b == level || b.IsChildOf(level))))
+                    level = level.parent;
             int done = 0;
-            var skins = converted
-                ? plug.bakedSlots.Where(b => b != null).Select(b => b.renderer as SkinnedMeshRenderer).Distinct()
+            IEnumerable<SkinnedMeshRenderer> found = !sweep ? Enumerable.Empty<SkinnedMeshRenderer>()
+                : converted
+                ? plug.bakedSlots.Where(b => b != null).Select(b => b.renderer as SkinnedMeshRenderer)
                 : root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            // The listed ones first, so a hand-picked mesh is never skipped as found.
+            var skins = listed.Concat(found).Distinct();
             foreach (var skin in skins)
             {
                 if (skin == null || skin == primaryRenderer || skin.sharedMesh == null) continue;
-                var slots = converted ? RecordedSlots(plug, skin) : SlotsWeightedTo(skin, plug.rootBone);
+                bool byHand = listed.Contains(skin);
+                List<int> slots;
+                if (byHand)
+                {
+                    if (!skin.transform.IsChildOf(root))
+                    {
+                        notes?.Add($"\"{skin.name}\" (Extra Renderers) is not on this avatar, so it was not baked.");
+                        continue;
+                    }
+                    // Another plug's first, or two bakes write one material.
+                    var owner = OwnerPlugOf(root, skin);
+                    if (owner != null && owner != plug)
+                    {
+                        notes?.Add($"\"{skin.name}\" is in Extra Renderers but belongs to \"{owner.name}\", so it was not " +
+                                   "baked into this one. " + (owner.Target == skin
+                                       ? "Remove that plug, or take it off the list."
+                                       : "Keep it on one plug's list only."));
+                        continue;
+                    }
+                    // The slots the plug's bones move; a re-bake of a converted plug also keeps
+                    // its recorded ones. A mesh with no weight there has no frame to share.
+                    slots = SlotsWeightedTo(skin, level);
+                    if (converted) slots = slots.Union(RecordedSlots(plug, skin)).ToList();
+                    if (slots.Count == 0)
+                    {
+                        notes?.Add($"\"{skin.name}\" (Extra Renderers) has no weight on the plug's bones, so it was not " +
+                                   "baked. Weight it to the plug's Root Bone or the bones under it.");
+                        continue;
+                    }
+                }
+                else slots = converted ? RecordedSlots(plug, skin) : SlotsWeightedTo(skin, plug.rootBone);
                 if (slots.Count == 0) continue;
                 // The converter's line: any weight would take a body touching the base.
-                if (!converted && !YapsBaker.RidesPlug(skin, primary.Root != null ? primary.Root : plug.rootBone))
+                // A mesh listed by hand is the author's call.
+                if (!byHand && !converted && !YapsBaker.RidesPlug(skin, primary.Root != null ? primary.Root : plug.rootBone))
                 {
                     report?.Skipped("YAPS", $"\"{skin.name}\" left out of the plug",
                         "It meets the plug only at the plug's root bone, so it is taken for the body " +
                         "the plug grows from and stays as it is. A part that should bend with the " +
-                        "shaft needs weights on the shaft's own bones.");
+                        "shaft needs weights on the shaft's own bones, or add it to the plug's Extra Renderers.");
                     continue;
                 }
 
@@ -1631,39 +1684,42 @@ namespace AvatarBridge
                 var claimed = OwnerPlugOf(root, skin);
                 if (claimed != null && claimed != plug)
                 {
-                    report?.Warning("YAPS", $"\"{skin.name}\" bends on its own",
-                        "Its vertices are weighted to this plug's bone chain, but it has a plug of its " +
-                        "own, so it keeps its own frame and length and will not move as one piece with " +
-                        "this plug. Remove that plug to fold this mesh in.");
+                    bool own = claimed.Target == skin;
+                    string why = own
+                        ? "Its vertices are weighted to this plug's bone chain, but it has a plug of its " +
+                          "own, so it keeps its own frame and length and will not move as one piece with " +
+                          "this plug. Remove that plug to fold this mesh in."
+                        : $"It is in the Extra Renderers of \"{claimed.name}\", so it bends with that plug, not this one.";
+                    report?.Warning("YAPS", $"\"{skin.name}\" bends on its own", why);
                     continue;
                 }
 
-                var result = YapsBaker.Bake(skin, converted ? primary.Root : plug.rootBone, dir, report, out string failure,
+                var result = YapsBaker.Bake(skin, converted || byHand ? chain : plug.rootBone, dir, report, out string failure,
                     flipAxis: plug.flipAxis, shareFrameWith: primary, sizeScale: size);
                 if (result == null)
                 {
                     report?.Warning("YAPS", $"\"{skin.name}\" could not join the plug",
                         $"Its vertices are weighted to the plug's bone chain, but it could not be " +
                         $"baked ({failure}), so it will stay rigid while the rest bends.");
+                    if (byHand) notes?.Add($"\"{skin.name}\" (Extra Renderers) could not be baked: {failure}. It stays rigid.");
                     continue;
                 }
                 int patched = PatchExtra(plug, skin, result, slots, dir, report);
                 if (patched > 0) { done += patched; meshes++; joined.Add((skin, result)); }
+                else if (byHand) notes?.Add($"\"{skin.name}\" (Extra Renderers) has no material that could be patched, so it stays rigid.");
             }
             return done;
         }
 
-        // The plug that has declared this renderer its own, if any. Used
-        // both to keep one plug off another's mesh and, by the scanner, to
-        // tell a carried mesh from a plug in its own right.
+        // The plug that has declared this renderer its own, if any: its main
+        // mesh first, then one listed in Extra Renderers. Keeps one plug off
+        // another's mesh, so two bakes never write one material.
         public static YapsPlug OwnerPlugOf(Transform root, Renderer renderer)
         {
             if (root == null || renderer == null) return null;
-            foreach (var other in root.GetComponentsInChildren<YapsPlug>(true))
-            {
-                if (other != null && other.Target == renderer) return other;
-            }
-            return null;
+            var plugs = root.GetComponentsInChildren<YapsPlug>(true);
+            return plugs.FirstOrDefault(p => p != null && p.Target == renderer)
+                ?? plugs.FirstOrDefault(p => p != null && p.Carries(renderer));
         }
 
         // This renderer's own bake plus the knobs. Not MirrorToSlots: that

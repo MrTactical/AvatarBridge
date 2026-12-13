@@ -37,6 +37,10 @@ namespace AvatarBridge
         // Off: converting again overwrites the saved prefab, and an older linked
         // scene copy would change with it.
         public bool linkConvertedPrefab = false;
+        // Off: Floor Adjuster raises or lowers the avatar at VRChat build time. On, the
+        // converted body is moved by the same amount and its humanoid rig rebuilt to match.
+        // The window shows it only for an avatar that carries one.
+        public bool applyFloorAdjuster = false;
 
         [Header("Animator layers to merge")]
         // Merged masked off the humanoid body; custom walk, stance and

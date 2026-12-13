@@ -14,6 +14,12 @@ namespace AvatarBridge.Yaps
         // new: hides the obsolete Component.renderer. Renaming would drop serialized data.
         public new Renderer renderer;
 
+        [Tooltip("More skinned meshes that bend as one with this plug: a sheath, a skin layer, a toy over it, " +
+                 "a mesh split off the same shaft. Each takes this plug's frame, length, knobs and toggle, so " +
+                 "they all move in unison. Each must be weighted to the plug's Root Bone chain (or to the same " +
+                 "bones as the main mesh). Bake again after changing the list.")]
+        public List<SkinnedMeshRenderer> extraRenderers = new List<SkinnedMeshRenderer>();
+
         [Tooltip("-1 bakes every material the bone chain reaches, or on a converted plug every one the " +
                  "conversion baked. A number bakes that slot alone, and a plug spanning several tears at the seam.")]
         public int materialSlot = -1;
@@ -227,5 +233,22 @@ namespace AvatarBridge.Yaps
         public List<YapsSocket> selfRefuse = new List<YapsSocket>();
 
         public Renderer Target => renderer != null ? renderer : GetComponent<Renderer>();
+
+        // The extra meshes the author listed, without gaps, repeats or the main mesh.
+        public IEnumerable<SkinnedMeshRenderer> Extras
+        {
+            get
+            {
+                if (extraRenderers == null) yield break;
+                var main = Target;
+                var seen = new HashSet<SkinnedMeshRenderer>();
+                foreach (var r in extraRenderers)
+                    if (r != null && r != main && seen.Add(r)) yield return r;
+            }
+        }
+
+        // This plug's own mesh, or one it was told to carry.
+        public bool Carries(Renderer r) =>
+            r != null && (r == Target || (r is SkinnedMeshRenderer s && extraRenderers != null && extraRenderers.Contains(s)));
     }
 }

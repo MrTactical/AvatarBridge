@@ -226,8 +226,11 @@ namespace AvatarBridge
                 if (f.Root.GetComponent<Yaps.YapsPlug>() != null) continue;
                 foreach (var carrier in root.GetComponentsInChildren<Yaps.YapsPlug>(true))
                 {
-                    if (carrier == null || carrier.rootBone == null) continue;
+                    if (carrier == null) continue;
                     if (carrier.Target == f.Renderer) continue;
+                    // Listed by hand as one of its meshes.
+                    if (carrier.Carries(f.Renderer)) { f.CarriedBy = carrier; break; }
+                    if (carrier.rootBone == null) continue;
                     if (!(f.Renderer is SkinnedMeshRenderer skin)) continue;
                     if (YapsNativeBuilder.SlotsWeightedTo(skin, carrier.rootBone).Count == 0) continue;
                     f.CarriedBy = carrier;

@@ -314,6 +314,18 @@ namespace AvatarBridge
                 parent.Add(BridgeElements.Notice(Tone.Info,
                     "Modular Avatar detected: baked through NDMF first, so its features carry over."));
             }
+            string floor = FloorAdjusterSupport.Found(avatar.gameObject);
+            if (floor != null)
+            {
+                parent.Add(BridgeElements.Bind("Apply Floor Adjuster",
+                    $"This avatar has {floor}, which raises or lowers it in VRChat. On, the converted avatar is moved " +
+                    "by the same amount and its humanoid rig rebuilt to match. Off, it stands where the model puts it.",
+                    settings.applyFloorAdjuster, v => { settings.applyFloorAdjuster = v; ScheduleRebuild(); }));
+                parent.Add(BridgeElements.Notice(settings.applyFloorAdjuster ? Tone.Info : Tone.Warn,
+                    settings.applyFloorAdjuster
+                        ? $"{floor} will be applied: the avatar is moved as it is in VRChat. Check the feet in the converted copy."
+                        : $"{floor} found and off: the avatar keeps the model's own height. Tick \"Apply Floor Adjuster\" to apply it."));
+            }
         }
 
         // ------------------------------------------------------------------ analyse ----

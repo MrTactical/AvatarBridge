@@ -333,6 +333,31 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. DONE for 5.0.9, not released; in-game check owed
+**Check:** an avatar with Floor Adjuster *by scale*, converted with **Apply Floor Adjuster** on,
+stands at the adjusted height in ChilloutVR with its limbs the right size (only *by skeleton* has been
+worn, by kneesox's friend); a plug with a sheath in **Extra Renderers** bends as one piece in game.
+
+kneesox sent two patches against the 5.0.8 packages, written for a friend's avatar. Merged with
+these changes, after an independent review of each:
+- **Floor Adjuster.** The option lives in `BridgeSettings.applyFloorAdjuster`, not EditorPrefs, so
+  the corpus and probes never inherit a tick from the window. The by-scale rig rebuild now keeps the
+  hips' counter-scale (`RigSkeletonSync`): without it every bone below the hips came out 1.25 times
+  the body in `FloorAdjusterTest`. The detach goes through `JawUnmapper`, which keeps the
+  descriptor's layers. Every way the rig rebuild can give up now warns that the body was moved.
+- **Extra Renderers.** A listed mesh is owned by its plug (`OwnerPlugOf`), so a second plug listing
+  it no longer bakes over the first. A listed mesh with no weight on the plug's bones, no bones at
+  all, or outside the avatar is named in the bake notes instead of being baked as the whole mesh.
+  Slots are weighed at the level the main mesh found its bones, never climbed to the body.
+
+A second review found the off path skipped putting the scale back on an avatar with no humanoid
+rig while reporting it done (failed on the old code, passes now), and the rig pass blamed the
+user's armature for the planned move. Both fixed, with the report wording.
+
+Tests: `FloorAdjusterTest` (Run and RunUi) and `PlugExtraRenderersTest` (Run and RunUi).
+`FloorAdjusterTest` uses the real plugin where it is installed (1.1.2, in one project, both
+modes, on and off, off with Modular Avatar forcing the bake) and stand-ins elsewhere.
+
 ### 74. Plugs, props and sockets tested together: four fixes, and what is left. A user's report via Joe, 2026-12-12. SHIPPED in 5.0.8, in-game check owed; leftovers OPEN
 **Check:** on a rebuilt avatar, your own plug into your own socket seen in first person; a prop made
 from a plug that came off the avatar, held at that avatar's hips; a plug aimed at one hole with a

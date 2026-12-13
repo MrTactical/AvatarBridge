@@ -392,6 +392,18 @@ namespace AvatarBridge.Regression
             mounted.Dispose();
         }
 
+        // For a test that also wants a picture: saved only when the run passes -captureOut <dir>.
+        internal static void ShotIfAsked(Mounted mounted, int width, int height, string name)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-captureOut");
+            if (i < 0 || i + 1 >= args.Length) return;
+            string dir = args[i + 1];
+            Directory.CreateDirectory(dir);
+            var background = new Color(0.22f, 0.22f, 0.22f);
+            Save(Capture(mounted.Panel, width, height, background), Path.Combine(dir, name + ".png"), background);
+        }
+
         // One repaint of the panel, read back. Rows are bottom-up, as ReadPixels gives them.
         internal static Texture2D Capture(object panel, int width, int height, Color background, bool alpha = false)
         {
