@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. DONE for 5.0.9, not released; in-game check owed
+### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. SHIPPED in 5.0.9, in-game check owed
 **Check:** an avatar with Floor Adjuster *by scale*, converted with **Apply Floor Adjuster** on,
 stands at the adjusted height in ChilloutVR with its limbs the right size (only *by skeleton* has been
 worn, by kneesox's friend); a plug with a sheath in **Extra Renderers** bends as one piece in game.
