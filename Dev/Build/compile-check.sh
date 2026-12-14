@@ -42,13 +42,15 @@ fail=0
 # MagicaCloth2 without the SDK is the toolkit's audience. check-defines.sh
 # varies the physics defines only in a project that has the SDK.
 . "$REPO/Dev/Build/yaps-files.sh"
-# "addon:" = the add-on installed alone (4.1.0 and 4.1.1 could not compile that way).
+# "addon:" = the add-on installed alone (4.1.0 and 4.1.1 could not compile that way), with
+# and without the VRChat SDK: its conversion passes compile only with it.
 for defines in "CVR_CCK_EXISTS" \
                "CVR_CCK_EXISTS;AVATARBRIDGE_MAGICA" \
                "CVR_CCK_EXISTS;AVATARBRIDGE_YAPS" \
                "addon:CVR_CCK_EXISTS;AVATARBRIDGE_YAPS"                "addon:CVR_CCK_EXISTS;AVATARBRIDGE_YAPS;AVATARBRIDGE_MAGICA" \
                "CVR_CCK_EXISTS;VRC_SDK_VRCSDK3" \
-               "CVR_CCK_EXISTS;VRC_SDK_VRCSDK3;AVATARBRIDGE_YAPS"; do
+               "CVR_CCK_EXISTS;VRC_SDK_VRCSDK3;AVATARBRIDGE_YAPS" \
+               "addon:CVR_CCK_EXISTS;VRC_SDK_VRCSDK3;AVATARBRIDGE_YAPS"; do
     shape="$defines"
     defines="${defines#addon:}"
     rsp="$WORK/build.rsp"
