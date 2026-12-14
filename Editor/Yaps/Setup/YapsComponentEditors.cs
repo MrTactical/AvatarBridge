@@ -1676,6 +1676,7 @@ namespace AvatarBridge
 
         public override VisualElement CreateInspectorGUI()
         {
+            YapsBaker.ForgetMovingShapes();
             _root = BridgeElements.Root(new VisualElement(), inspector: true);
             Rebuild();
             return _root;

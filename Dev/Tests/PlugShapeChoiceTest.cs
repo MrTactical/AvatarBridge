@@ -41,7 +41,7 @@ namespace AvatarBridge.Regression
                     $"naming none, it holds the animated shape alone ({string.Join(", ", plug.bakedShapes)})");
                 Check(Mathf.RoundToInt(mat.GetFloat("_YAPS_ShapeCount")) == 1, "and the material reads one shape");
                 string notes = string.Join(" | ", o.Notes);
-                Check(notes.Contains("no animation drives them") && notes.Contains("Grow") && notes.Contains("Held") && !notes.Contains("Elsewhere"),
+                Check(notes.Contains("none of the avatar's own clips animates them") && notes.Contains("Grow") && notes.Contains("Held") && !notes.Contains("Elsewhere"),
                     "the notes name the shapes left out that move the plug, and not one that does not: " + notes);
                 Check(Has(slider, "_YAPS_ShapeWeights.x"), "the slider's curve is mirrored onto slot 0");
 
@@ -56,9 +56,27 @@ namespace AvatarBridge.Regression
                     "the slider's curve moved with its shape from slot 0 to slot 1");
                 Check(Has(own, "_YAPS_ShapeWeights.z"), "the hand-written curve on a slot stays");
 
+                // An extra mesh with a slider of its own keeps it: the list names the main mesh's shapes.
+                var chain = new[] { plug.transform.parent, plug.transform, plug.transform.Find("Tip") };
+                var sheath = Skin("Sheath", avatar.transform, Mesh(chain, "Sheath"), chain);
+                slider.SetCurve("Sheath", typeof(SkinnedMeshRenderer), "blendShape.SheathGrow", AnimationCurve.Linear(0, 0, 1, 100));
+                plug.extraRenderers = new List<SkinnedMeshRenderer> { sheath };
                 plug.followShapes = new List<string> { "Grow" };
                 o = YapsNativeBuilder.Bake(plug);
                 Check(o.Ok && plug.bakedShapes.SequenceEqual(new[] { "Grow" }), "listing only an unanimated shape bakes it alone");
+                var sheathMat = sheath.sharedMaterials.FirstOrDefault(m => m != null && m.HasProperty("_YAPS_Bake"));
+                var sheathRecord = plug.extraShapes.FirstOrDefault(x => x.renderer == sheath);
+                Check(sheathMat != null && Mathf.RoundToInt(sheathMat.GetFloat("_YAPS_ShapeCount")) == 1
+                      && sheathRecord != null && sheathRecord.shapes.SequenceEqual(new[] { "SheathGrow" }),
+                    $"the extra mesh keeps its own animated shape and records it ({(sheathRecord != null ? string.Join(", ", sheathRecord.shapes) : "no record")})");
+                var loose = new GameObject("Marker");
+                Check(YapsBaker.MovingShapes(body, loose.transform).Count == 0,
+                    "a root no bone sits under, with nothing above, moves nothing");
+                Object.DestroyImmediate(loose);
+                var marker = new GameObject("Marker under the shaft").transform;
+                marker.SetParent(plug.transform, false);
+                Check(YapsBaker.MovingShapes(body, marker).Contains("Grow"),
+                    "an empty under the shaft finds the plug's shapes by the bake's own climb");
                 Check(!Has(slider, "_YAPS_ShapeWeights.y"), "and the slider's curve leaves the slot its shape left");
                 Check(string.Join(" | ", o.Notes).Contains("Bulge") && string.Join(" | ", o.Notes).Contains("not on the plug's Shapes list"),
                     "the animated shape left off the list is named: " + string.Join(" | ", o.Notes));
@@ -286,8 +304,8 @@ namespace AvatarBridge.Regression
         }
 
         // A quad on the hips in slot 0, a strip along the shaft in slot 1. Grow, Bulge and Held
-        // move the strip; Elsewhere moves only the quad.
-        static Mesh Mesh(Transform[] bones)
+        // move the strip; Elsewhere moves only the quad. A sheath's mesh has SheathGrow instead.
+        static Mesh Mesh(Transform[] bones, string sheath = null)
         {
             var v = new List<Vector3>();
             var w = new List<BoneWeight>();
@@ -319,6 +337,11 @@ namespace AvatarBridge.Regression
                 var d = new Vector3[v.Count];
                 for (int i = 0; i < v.Count; i++) d[i] = delta(i);
                 mesh.AddBlendShapeFrame(name, 100f, d, null, null);
+            }
+            if (sheath != null)
+            {
+                Shape("SheathGrow", i => i >= 4 ? new Vector3(0, 0, 0.01f) : Vector3.zero);
+                return mesh;
             }
             Shape("Grow", i => i >= 4 ? new Vector3(0, 0, 0.01f) : Vector3.zero);
             Shape("Bulge", i => i >= 4 ? new Vector3(i % 2 == 0 ? -0.005f : 0.005f, 0, 0) : Vector3.zero);

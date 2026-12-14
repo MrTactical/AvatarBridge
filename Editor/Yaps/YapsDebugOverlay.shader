@@ -392,8 +392,10 @@ Shader "YAPS/Debug Overlay"
                 {
                     // Red: a re-bake moved the anchor or the bake is another
                     // mesh's, so every other cell is wrong too.
+                    // The range alone: a second copy's entries follow it.
+                    float held = _YAPS_CopyStart > 0 ? _YAPS_CopyStart - _YAPS_CopyShift - _YAPS_BakeFirst : _YAPS_VertexCount;
                     c = (_YAPS_AnchorVertex < _YAPS_BakeFirst
-                         || _YAPS_AnchorVertex >= _YAPS_BakeFirst + _YAPS_VertexCount)
+                         || _YAPS_AnchorVertex >= _YAPS_BakeFirst + held)
                         ? YAPS_BAD : YAPS_GOOD;
                 }
                 else if (cell == 8)

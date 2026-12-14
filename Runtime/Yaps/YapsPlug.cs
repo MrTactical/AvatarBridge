@@ -213,6 +213,18 @@ namespace AvatarBridge.Yaps
         public System.Collections.Generic.List<string> bakedShapes =
             new System.Collections.Generic.List<string>();
 
+        // The same for each other mesh the plug bakes, so a shape that changes slot there
+        // takes its mirrored curve along too.
+        [System.Serializable]
+        public class MeshShapes
+        {
+            public Renderer renderer;
+            public List<string> shapes = new List<string>();
+        }
+
+        [HideInInspector]
+        public List<MeshShapes> extraShapes = new List<MeshShapes>();
+
         // A material an animation swaps into a baked slot. It sits on no renderer
         // until the toggle plays, so the knobs reach it only through this record.
         [System.Serializable]

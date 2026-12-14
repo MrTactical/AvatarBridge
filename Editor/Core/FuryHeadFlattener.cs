@@ -191,6 +191,21 @@ namespace AvatarBridge
 
         // The longest old path this binding sits under, so a child's own
         // rename wins over its parent's delete.
+        // Where an object sat before this run's renames, for a pass that reads the source's
+        // own clips before RepointOnOurCopies moves their curves. Null when it did not move.
+        internal static string FormerPath(string path)
+        {
+            if (_renames == null || path == null) return null;
+            KeyValuePair<string, string> best = default;
+            foreach (var rename in _renames)
+            {
+                if (rename.Value == null || (path != rename.Value
+                    && !path.StartsWith(rename.Value + "/", System.StringComparison.Ordinal))) continue;
+                if (best.Value == null || rename.Value.Length > best.Value.Length) best = rename;
+            }
+            return best.Value == null ? null : best.Key + path.Substring(best.Value.Length);
+        }
+
         static KeyValuePair<string, string> Match(List<KeyValuePair<string, string>> renames, string path)
         {
             var best = new KeyValuePair<string, string>(null, null);

@@ -151,6 +151,14 @@ namespace AvatarBridge.Regression
                 float worst = drawn.Max(i => Vector3.Distance(fromRange[i], fromWhole[i]));
                 Check(worst < 1e-6f, $"the ranged bake draws where the whole-mesh bake does (worst {worst * 1e6f:0.###} um)");
 
+                // A shader from before ranges reads from id 0: Apply switches such a material off
+                // rather than let it tear, and nothing after may switch it back on.
+                var legacy = new Material(Shader.Find("Unlit/Color"));
+                legacy.SetFloat("_YAPS_Enabled", 1f);
+                YapsBaker.Apply(ranged, legacy, true);
+                Check(!YapsBaker.CanRead(legacy, ranged) && legacy.GetFloat("_YAPS_Enabled") == 0f,
+                    "a material that cannot read the range is switched off, and says it cannot");
+
                 // A second copy: its vertices sit at the mesh's end, past ids the bake skips.
                 mats = body.sharedMaterials;
                 mats[1] = mat;

@@ -1187,8 +1187,8 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
   the plug's rest shape. Lip sync, blink and face tracking move shapes themselves, outside the
   animator, so a plug cannot follow those.
 - **Picking the shapes.** **+ Follow a shape** under *Shapes* in the Mesh card lists the plug's own
-  shapes first. With a list, the bake keeps those, in that order, and nothing else. Each row says
-  what its shape can do. List a shape your own animator layer drives by writing the plug's weight
+  shapes first. With a list, the plug's own mesh keeps those, in that order, and nothing else; an
+  Extra Renderer keeps the shapes its animations drive. Each row says what its shape can do. List a shape your own animator layer drives by writing the plug's weight
   (`_YAPS_ShapeWeights`): nothing else tells the bake it is needed. Bake again after changing the
   list.
 - **Follow lip sync** shows under *Shapes* on the mesh that carries the visemes. Ticked, viseme

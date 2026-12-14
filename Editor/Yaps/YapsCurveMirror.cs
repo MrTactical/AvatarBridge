@@ -85,6 +85,8 @@ namespace AvatarBridge
             var bindings = AnimationUtility.GetCurveBindings(clip).Where(b => b.path == rendererPath).ToList();
             for (int i = 0; i < wasShapes.Count && i < YapsBaker.MaxShapes; i++)
             {
+                // The second plug's slots past its share are the first plug's.
+                if (lane > 0 && i >= bakedShapes.Count) break;
                 string shape = wasShapes[i];
                 if (bakedShapes.IndexOf(shape) == i) continue;
                 var source = bindings.FirstOrDefault(b => b.propertyName == "blendShape." + shape);

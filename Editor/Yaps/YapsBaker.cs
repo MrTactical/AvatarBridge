@@ -56,6 +56,9 @@ namespace AvatarBridge
             // Shapes that move the plug and stay out of the bake: nothing animates them, or a
             // listed name moves none of it. Held ones are folded into the rest pose.
             public List<string> LeftOut = new List<string>();
+            // What a bake before shape choice held here (the 16 that move it most, mesh order):
+            // the slots an older build's mirrored curves sit on.
+            public List<string> TopMovers = new List<string>();
 
             // The frame the deform works in, world space at bake time. Not
             // the plug object's transform; anything measuring the plug uses this.
@@ -79,6 +82,9 @@ namespace AvatarBridge
         // for the inspector's list. Per mesh and root, as a face mesh can hold hundreds.
         static readonly Dictionary<(int, int, int), List<string>> MovingCache = new Dictionary<(int, int, int), List<string>>();
 
+        // A mesh reimported under the same id keeps its id: an inspector opening asks afresh.
+        public static void ForgetMovingShapes() => MovingCache.Clear();
+
         public static List<string> MovingShapes(SkinnedMeshRenderer skin, Transform root)
         {
             var mesh = skin != null ? skin.sharedMesh : null;
@@ -86,6 +92,9 @@ namespace AvatarBridge
             var key = (mesh.GetInstanceID(), root.GetInstanceID(), mesh.blendShapeCount);
             if (MovingCache.TryGetValue(key, out var known)) return known;
             var chain = BonesUnder(skin.bones, root);
+            // The bake's climb: a plug object hanging off a bone measures from the first real one.
+            for (var above = root.parent; above != null && chain.Count == 0; above = above.parent)
+                chain = BonesUnder(skin.bones, above);
             var weights = mesh.boneWeights;
             int n = mesh.vertexCount;
             var on = new bool[n];
@@ -113,8 +122,8 @@ namespace AvatarBridge
             return named
                 ? $"{list} on the plug's Shapes list {(names.Count == 1 ? "moves" : "move")} none of the plug on \"{mesh}\", " +
                   $"so the bake leaves {them} out."
-                : $"{BridgeElements.Count(names.Count, "shape moves", "shapes move")} the plug on \"{mesh}\" but no animation " +
-                  $"drives {them}, so the bake leaves {them} out ({list}). One held at a weight stays in the plug's rest " +
+                : $"{BridgeElements.Count(names.Count, "shape moves", "shapes move")} the plug on \"{mesh}\" but none of the avatar's " +
+                  $"own clips animates {them}, so the bake leaves {them} out ({list}). One held at a weight stays in the plug's rest " +
                   "shape. To follow one, add it to the plug's Shapes list and bake again.";
         }
 
@@ -343,7 +352,7 @@ namespace AvatarBridge
             // The mesh reaching the vertex shader has blendshapes applied and
             // the bake is the rest pose; the deltas let the shader rebuild it.
             var shapes = CaptureShapes(mesh, skin, toPlug, activeWeights, placements, out var shapeNames,
-                out var movingShapes, wantedShapes, objectFrame ? null : fedShapes, !objectFrame, out var leftOut);
+                out var movingShapes, wantedShapes, objectFrame ? null : fedShapes, !objectFrame, out var leftOut, out var topMovers);
 
             // Shape offsets are at bake size, vertices at live size; the skin
             // scale lets the shader carry them across.
@@ -460,6 +469,7 @@ namespace AvatarBridge
                 ShapeWeights = heldWeights,
                 MovingShapes = movingShapes,
                 LeftOut = leftOut,
+                TopMovers = topMovers,
                 Origin = origin,
                 Rotation = rotation,
                 AnchorVertex = anchor,
@@ -651,10 +661,11 @@ namespace AvatarBridge
             target.SetFloat("_YAPS_BakeFirst", result.First);
             target.SetFloat("_YAPS_CopyShift", result.CopyShift);
             // A shader from before ranges reads the bake from id 0 and would tear the mesh.
-            if (!target.HasProperty("_YAPS_BakeFirst") && (result.First != 0 || result.CopyShift != 0))
+            if (!CanRead(target, result))
             {
                 target.SetFloat("_YAPS_Enabled", 0f);
-                Debug.LogWarning($"[YAPS] \"{target.name}\" wears a shader from before this bake's format, so its plug is off. Bake again.");
+                if (target.HasProperty("_YAPS_SocketPower")) target.SetFloat("_YAPS_SocketPower", 0f);
+                Debug.LogWarning($"[YAPS] \"{target.name}\" wears a shader from before this bake's format, so it is off. Bake again.");
             }
             target.SetFloat("_YAPS_Length", result.Length);
             target.SetFloat("_YAPS_BakeScale", 1f);   // the rest pose; a size animation drives these
@@ -674,6 +685,15 @@ namespace AvatarBridge
             }
             EditorUtility.SetDirty(target);
         }
+
+        // Whether a material's shader reads this bake where it is: one from before ranges reads
+        // from id 0. Callers switching a plug or socket on ask first. The shader, not the
+        // material: HasProperty answers yes for any value once set, declared or not.
+        public static bool CanRead(Material m, Result result) =>
+            m != null && (ReadsRange(m) || result == null || (result.First == 0 && result.CopyShift == 0));
+
+        public static bool ReadsRange(Material m) =>
+            m != null && m.shader != null && m.shader.FindPropertyIndex("_YAPS_BakeFirst") >= 0;
 
         // Two plugs on one renderer. Animation reaches every slot, so lane 1
         // reads shape slots from the top and the "2" scale, girth and tag
@@ -1019,11 +1039,13 @@ namespace AvatarBridge
         // where a socket's stage is kept whatever it moves.
         static List<Vector3[]> CaptureShapes(Mesh mesh, SkinnedMeshRenderer skin, Matrix4x4 toPlug,
             List<float> active, List<Matrix4x4> placements, out List<string> names,
-            out List<string> movers, IList<string> wanted, ISet<string> fed, bool plug, out List<string> leftOut)
+            out List<string> movers, IList<string> wanted, ISet<string> fed, bool plug, out List<string> leftOut,
+            out List<string> topMovers)
         {
             names = new List<string>();
             movers = new List<string>();
             leftOut = new List<string>();
+            topMovers = new List<string>();
             var captured = new List<Vector3[]>();
             if (mesh.blendShapeCount == 0)
             {
@@ -1054,8 +1076,18 @@ namespace AvatarBridge
             {
                 // Every shape that moves a plug, so an animated one left off its list is named.
                 if (plug)
+                {
+                    var all = new List<(float moved, int index)>();
                     for (int s = 0; s < mesh.blendShapeCount; s++)
-                        if (Moved(s) > 1e-8f) movers.Add(mesh.GetBlendShapeName(s));
+                    {
+                        float moved = Moved(s);
+                        if (moved <= 1e-8f) continue;
+                        movers.Add(mesh.GetBlendShapeName(s));
+                        all.Add((moved, s));
+                    }
+                    topMovers = all.OrderByDescending(x => x.moved).Take(MaxShapes).OrderBy(x => x.index)
+                        .Select(x => mesh.GetBlendShapeName(x.index)).ToList();
+                }
                 var picked = new List<(float, int)>();
                 foreach (string name in wanted)
                 {
@@ -1087,6 +1119,7 @@ namespace AvatarBridge
                 return captured;
             }
 
+            var everyMover = new List<(float moved, int index)>();
             for (int s = 0; s < mesh.blendShapeCount; s++)
             {
                 // The last frame is the shape at full weight, which is the
@@ -1095,6 +1128,7 @@ namespace AvatarBridge
                 if (moved <= 1e-8f) continue;
                 string name = mesh.GetBlendShapeName(s);
                 movers.Add(name);
+                everyMover.Add((moved, s));
                 // Nothing can feed the material its weight, so a block for it is never read.
                 if (fed != null && !fed.Contains(name))
                 {
@@ -1103,6 +1137,9 @@ namespace AvatarBridge
                 }
                 scored.Add((moved, s));
             }
+
+            topMovers = everyMover.OrderByDescending(x => x.moved).Take(MaxShapes).OrderBy(x => x.index)
+                .Select(x => mesh.GetBlendShapeName(x.index)).ToList();
 
             // Select by movement, emit in mesh order. A socket stages its
             // shapes by index, so the order carries meaning of its own.

@@ -370,6 +370,16 @@ Tests: `BakeRangeTest` (a ranged bake draws where a whole-mesh bake does, 0 um; 
 for the copy), `PlugShapeChoiceTest` (Run, RunUi, RunLipSync), `RebakeCarriesMapsTest` (failed on
 the old code), `DuplicateRoundTripTest` updated.
 
+An independent review (two readers) then found, all fixed: a material whose shader could not be
+brought up to date was switched off by `Apply` and straight back on by the builder (and a socket's
+power likewise), so it tore; `CanRead` now asks the shader, as `HasProperty` answers yes for any
+value once set. Lip sync wrote onto every mesh of the plug; the Shapes list reached extra meshes,
+which lost their animated shapes; the slot cleanup could take the first plug's curve on a shared
+mesh; the inspector measured no shapes for a plug object with no bone under it; converted and
+transferred slot records had no map record, so a map taken off a copy came back; a mesh moved out
+of VRCFury's second head had its curves at the old path when the converter chose shapes; extra
+meshes had no record of their last shapes (`extraShapes`, else the old rule's top 16).
+
 Left: a shape's in-between frames still bake as its last frame scaled (old, `HoldShapes` and
 `CaptureShapes`); a second plug on a shared mesh still bakes shapes past its lane's share of the 16
 slots (reported, not trimmed).

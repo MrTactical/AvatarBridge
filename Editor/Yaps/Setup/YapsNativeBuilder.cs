@@ -326,7 +326,8 @@ namespace AvatarBridge
             if (YapsShaderPatcher.IsStale(patched)) YapsShaderPatcher.Refresh(patched, report);
             YapsShaderPatcher.Wear(patched, YapsShaderPatcher.WithRole(patched, YapsShaderPatcher.Roles.Plug, report) ?? patched.shader);
             if (plug.lengthOverride > 0) patched.SetFloat("_YAPS_Length", BakeLength(renderer, patched, plug.lengthOverride));
-            patched.SetFloat("_YAPS_Enabled", 1f);
+            // Not where Apply switched it off: a shader it could not bring up to date tears a ranged bake.
+            if (YapsBaker.CanRead(patched, result)) patched.SetFloat("_YAPS_Enabled", 1f);
             WritePlugWide(plug, patched);
             // Past four, entries are dropped; the inspector list does not limit them.
             int over = YapsTags.Dropped(plug.answers) + YapsTags.Dropped(plug.refuses);
@@ -517,7 +518,19 @@ namespace AvatarBridge
             int shapes = 0, switched = 0, scaled = 0;
             YapsCurveMirror.Purged = false;
             var own = meshes.Where(m => m.renderer == plug.Target).Select(m => m.result).FirstOrDefault();
-            var was = new List<string>(plug.bakedShapes);
+            // What each mesh held last, so a shape that moved slot takes its curve along. A mesh
+            // with no record was last baked before shape choice: the 16 that moved it most.
+            var was = new Dictionary<Renderer, List<string>>();
+            foreach (var (renderer, result) in meshes)
+            {
+                var record = renderer == plug.Target ? plug.bakedShapes
+                    : plug.extraShapes.FirstOrDefault(x => x != null && x.renderer == renderer)?.shapes;
+                was[renderer] = record != null && (renderer == plug.Target ? record.Count > 0 : true)
+                    ? new List<string>(record) : result.TopMovers;
+                if (renderer == plug.Target) continue;
+                plug.extraShapes.RemoveAll(x => x == null || x.renderer == null || x.renderer == renderer);
+                plug.extraShapes.Add(new YapsPlug.MeshShapes { renderer = renderer, shapes = new List<string>(result.Shapes) });
+            }
             if (own != null) { plug.bakedShapes = new List<string>(own.Shapes); EditorUtility.SetDirty(plug); }
             foreach (var (renderer, result) in meshes)
             {
@@ -532,10 +545,10 @@ namespace AvatarBridge
                     ? top.GetComponentsInChildren<YapsPlug>(true).FirstOrDefault(p => p != plug && p.Target == renderer && p.bakedShapes.Count > 0)
                     : null;
                 // Even with nothing baked now: a shape the last bake held keeps its old curve.
-                if (baked.Count > 0 || (renderer == plug.Target && was.Count > 0))
+                if (baked.Count > 0 || was[renderer].Count > 0)
                 {
                     shapes += YapsCurveMirror.MirrorShapes(clips, rendererPath, renderer, baked,
-                        result.MovingShapes, missed, lane, first?.bakedShapes, renderer == plug.Target ? was : null);
+                        result.MovingShapes, missed, lane, first?.bakedShapes, was[renderer]);
                 }
                 // Somebody animating the component's own checkbox meant the
                 // deform, so give them the deform.
@@ -576,12 +589,13 @@ namespace AvatarBridge
             }
         }
 
-        // What a plug's bake on this mesh follows: the plug's own list when it names one, else
-        // every shape the avatar's clips animate there, the clips WireSize mirrors.
+        // What a plug's bake on this mesh follows: the plug's own list on its own mesh, else
+        // every shape the avatar's clips animate there, the clips WireSize mirrors. The list
+        // names the main mesh's shapes, so an extra mesh keeps its animated ones.
         static void ShapesFor(YapsPlug plug, Renderer renderer, out IList<string> wanted, out ISet<string> fed)
         {
             var named = plug.followShapes.Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
-            wanted = named.Count > 0 ? named : null;
+            wanted = named.Count > 0 && renderer == plug.Target ? named : null;
             fed = null;
             if (wanted != null) return;
             var top = AvatarRoot(plug.transform);
@@ -1219,7 +1233,7 @@ namespace AvatarBridge
             WriteStages(material, result.Shapes
                 .Select(n => stages.FirstOrDefault(s => s.blendshape == n))
                 .Select(s => s != null ? (s.startsAt, s.fadeOver) : (0f, 0.3f)).ToList());
-            material.SetFloat("_YAPS_SocketPower", socket.shapePower);
+            if (YapsBaker.CanRead(material, result)) material.SetFloat("_YAPS_SocketPower", socket.shapePower);
             material.SetFloat("_YAPS_SocketDepth", -1f);
             // Where the socket sits in the mesh's own space. Depth measures
             // from here; ownership stays on the mesh origin. Near zero, as
@@ -1515,9 +1529,9 @@ namespace AvatarBridge
             if (from == null || to == null) return;
             // A shader from before bake ranges reads a ranged bake from id 0 and tears the
             // mesh: a swapped-in look baked under an older version is brought up to date first.
-            bool ranged = from.HasProperty("_YAPS_BakeFirst")
+            bool ranged = YapsBaker.ReadsRange(from)
                           && (from.GetFloat("_YAPS_BakeFirst") != 0f || from.GetFloat("_YAPS_CopyShift") != 0f);
-            if (ranged && !to.HasProperty("_YAPS_BakeFirst") && YapsShaderPatcher.IsStale(to))
+            if (ranged && !YapsBaker.ReadsRange(to) && YapsShaderPatcher.IsStale(to))
                 YapsShaderPatcher.Refresh(to, null);
             bool wasDuplicate = YapsShaderPatcher.Duplicate(to);
             var shader = from.shader;
@@ -1555,7 +1569,7 @@ namespace AvatarBridge
             if (YapsShaderPatcher.Duplicate(to) != wasDuplicate && YapsShaderPatcher.IsStale(to))
                 YapsShaderPatcher.Refresh(to, null);
             // Still unable to read the range: off rather than torn.
-            if (ranged && !to.HasProperty("_YAPS_BakeFirst") && to.HasProperty("_YAPS_Enabled"))
+            if (ranged && !YapsBaker.ReadsRange(to) && to.HasProperty("_YAPS_Enabled"))
                 to.SetFloat("_YAPS_Enabled", 0f);
         }
 
@@ -1634,7 +1648,7 @@ namespace AvatarBridge
         }
 
         // Texture properties a material has filled, YAPS's own aside.
-        static List<string> MapsOf(Material m)
+        internal static List<string> MapsOf(Material m)
         {
             var maps = new List<string>();
             if (m == null || m.shader == null) return maps;
@@ -1869,8 +1883,9 @@ namespace AvatarBridge
                 }
                 WriteKnobs(plug, target);
                 WritePlugWide(plug, target);
-                // On, or one switched off by hand stays rigid through rebuilds.
-                target.SetFloat("_YAPS_Enabled", 1f);
+                // On, or one switched off by hand stays rigid through rebuilds. Not where Apply
+                // switched it off: a shader it could not bring up to date tears a ranged bake.
+                if (YapsBaker.CanRead(target, result)) target.SetFloat("_YAPS_Enabled", 1f);
                 YapsBaker.MirrorSwitches(target);
                 // The length override too, or each mesh ran its own envelope.
                 if (plug.lengthOverride > 0) target.SetFloat("_YAPS_Length", BakeLength(skin, target, plug.lengthOverride));

@@ -118,7 +118,9 @@ namespace AvatarBridge
             string dir = YapsNativeBuilder.OutputRoot + "/" + Sanitise(avatar.name);
             YapsNativeBuilder.EnsureFolderPublic(dir);
             string stem = dir + "/" + Sanitise(YapsToggles.MenuLabelFor(plug)) + (YapsToggles.LaneOn(plug, plug.Target) > 0 ? " second" : "") + " lip sync ";
-            var targets = YapsToggles.Targets(plug, avatar.transform);
+            // The plug's own mesh only: another mesh of the plug bakes its own shapes in its own order.
+            var targets = new List<(string path, Renderer target)>
+                { (AnimationUtility.CalculateTransformPath(plug.Target.transform, avatar.transform), plug.Target) };
             AnimationClip Weights(int on, string name)
             {
                 string path = stem + name + ".anim";

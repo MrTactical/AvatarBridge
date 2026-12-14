@@ -858,7 +858,8 @@ namespace AvatarBridge
             if (transfer && mine != null && RecordOf(keeper) == null)
             {
                 Undo.RecordObject(keeper, "Remove YAPS plug");
-                keeper.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = mine.was, renderer = renderer });
+                keeper.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = mine.was, renderer = renderer,
+                    maps = new List<string>(mine.maps), mapsKnown = mine.mapsKnown });
                 EditorUtility.SetDirty(keeper);
             }
             return true;

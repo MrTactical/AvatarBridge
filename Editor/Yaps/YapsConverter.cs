@@ -232,8 +232,7 @@ namespace AvatarBridge
             // Only what the avatar's clips animate there: the mirror can feed nothing else.
             var clipsForShapes = YapsCurveMirror.ClipsOf(ctx.MergedController).ToList();
             var result = YapsBaker.Bake(renderer, plugRoot, ctx.OutputDir + "/YAPS", ctx.Report,
-                out string bakeFailure, sizeScale: size,
-                fedShapes: YapsCurveMirror.AnimatedShapes(clipsForShapes, ctx.PathInTarget(renderer.transform)));
+                out string bakeFailure, sizeScale: size, fedShapes: AnimatedShapes(ctx, clipsForShapes, renderer));
             if (result == null)
             {
                 ctx.Report.Warning(Category, $"Could not bake the plug at {where}", bakeFailure);
@@ -299,7 +298,7 @@ namespace AvatarBridge
                 if (ctx.YapsPlugs.Any(p => p.Renderer == skin || p.Extras.Any(e => e.Renderer == skin))) continue;
                 var extra = YapsBaker.Bake(skin, result.Root, ctx.OutputDir + "/YAPS", ctx.Report,
                     out string extraFailure, shareFrameWith: result, sizeScale: size,
-                    fedShapes: YapsCurveMirror.AnimatedShapes(clipsForShapes, ctx.PathInTarget(skin.transform)));
+                    fedShapes: AnimatedShapes(ctx, clipsForShapes, skin));
                 if (extra == null)
                 {
                     ctx.Report.Warning(Category, $"\"{skin.name}\" could not join the plug at {where}",
@@ -376,7 +375,8 @@ namespace AvatarBridge
                 {
                     if (adopted.bakedSlots.Any(b => b != null && b.slot == slot && b.renderer == on)) return;
                     ctx.YapsMaterialSwaps.TryGetValue((on, slot), out var swap);
-                    adopted.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = swap.from, renderer = on });
+                    adopted.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = swap.from, renderer = on,
+                        maps = YapsNativeBuilder.MapsOf(swap.from), mapsKnown = swap.from != null });
                 }
                 foreach (int slot in patchedSlotIndices) Record(renderer, slot);
                 // The primary's knobs for all, or the seam opens.
@@ -1543,6 +1543,17 @@ namespace AvatarBridge
         // A vertex shader cannot read a blendshape weight or a bone's scale,
         // so each plug shape curve is mirrored onto the material, and the
         // chain root's scale curve onto the bake scale. Late, on owned copies.
+        // Shapes the merged clips animate on a mesh. A mesh moved out of VRCFury's second head
+        // still has its curves at the old path here: they follow it after this pass.
+        static HashSet<string> AnimatedShapes(BridgeContext ctx, List<AnimationClip> clips, Renderer renderer)
+        {
+            string path = ctx.PathInTarget(renderer.transform);
+            var shapes = YapsCurveMirror.AnimatedShapes(clips, path);
+            string former = FuryHeadFlattener.FormerPath(path);
+            if (former != null) shapes.UnionWith(YapsCurveMirror.AnimatedShapes(clips, former));
+            return shapes;
+        }
+
         public static void MirrorShapeCurves(BridgeContext ctx)
         {
             if (!ctx.Settings.convertYapsSystems || ctx.YapsPlugs.Count == 0
