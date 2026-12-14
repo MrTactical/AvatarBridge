@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 76. YAPS bakes hold only what bends, and a plug picks the shapes it follows. Joe, 2026-12-14. IN PROGRESS on dev
+### 76. YAPS bakes hold only what bends, and a plug picks the shapes it follows. Joe, 2026-12-14. On dev as 5.1.0, NOT RELEASED: in-game check first (Joe's word)
 **Check:** a re-baked plug bends in game as before (wearer and a remote viewer), with a followed
 shape at 0 and at 100; a socket opens through its stages; a Two at once plug whose range ends
 before the mesh's last vertex shows both copies; the CCK's texture memory drops by the bake's
