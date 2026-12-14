@@ -18,6 +18,9 @@ float4 _YAPS_Bake_TexelSize;
 
 // Vertices in the base block; past it the texture holds blendshapes.
 float _YAPS_VertexCount;
+// Mesh id of the bake's first vertex. A bake holds only the ids that bend, so a plug on a
+// big shared mesh does not carry the whole mesh. 0 on older bakes, which hold all of it.
+float _YAPS_BakeFirst;
 
 // --- plug description ------------------------------------------------
 float _YAPS_Enabled;       // master gate / apply fraction, 0..1
@@ -155,6 +158,9 @@ float _YAPS_PortalSpan;
 
 // First vertex of the appended second copy; 0 none. Read only under YAPS_DUPLICATE.
 float _YAPS_CopyStart;
+// Mesh ids between the bake's range and the copies, which the bake skips: the copies'
+// entries follow the range's. 0 when none are skipped.
+float _YAPS_CopyShift;
 };
 
 // Sixteen, matching SPS. Eight ran out on a plug with many sliders.

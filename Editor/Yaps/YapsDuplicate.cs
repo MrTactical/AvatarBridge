@@ -35,21 +35,27 @@ namespace AvatarBridge
         {
             var dupFrom = skin.sharedMesh;
             if (result.Pixels == null) { why = "the bake kept no copy of its data"; return -1; }
-            if (dupFrom == null || dupFrom.vertexCount != result.VertexCount) { why = "the bake does not describe this mesh"; return -1; }
+            if (dupFrom == null || dupFrom.vertexCount != result.MeshVertexCount) { why = "the bake does not describe this mesh"; return -1; }
             var mesh = Build(dupFrom, slot, skin.bones, result.Root, result.Origin, result.Rotation, out int[] from, out why);
             if (mesh == null) return -1;
             int n = dupFrom.vertexCount;
+            // A copy's shape is its original's bake entry, so every original must be in the range.
+            if (from.Any(v => v < result.First || v >= result.First + result.VertexCount))
+            { why = "the plug's triangles reach vertices its bake does not hold"; return -1; }
 
             Directory.CreateDirectory(dir);
             string path = dir + "/YAPS " + Safe(skin.name) + " " + YapsBaker.PlaceKey(skin.transform, result.Root) + Suffix + ".asset";
             mesh = YapsBaker.SaveInPlace(mesh, path);
 
             // Over the plain bake's own file, so the material keeps pointing at it.
-            var grown = ExtendBake(result.Pixels, n, from, result.Shapes.Count, result.Bake.width);
-            var bake = YapsBaker.SaveInPlace(YapsBaker.BakeTexture(grown), AssetDatabase.GetAssetPath(result.Bake));
+            var grown = ExtendBake(result.Pixels, result.VertexCount, result.First, from, result.Shapes.Count, out int width);
+            var bake = YapsBaker.SaveInPlace(YapsBaker.BakeTexture(grown, width), AssetDatabase.GetAssetPath(result.Bake));
             YapsBaker.SettleForUpload(bake);
             result.Bake = bake;
-            result.VertexCount = mesh.vertexCount;
+            // The copies' entries follow the range's; the ids between are skipped.
+            result.CopyShift = n - (result.First + result.VertexCount);
+            result.VertexCount += from.Length;
+            result.MeshVertexCount = mesh.vertexCount;
             result.Pixels = null;
 
             skin.sharedMesh = mesh;
@@ -203,25 +209,26 @@ namespace AvatarBridge
             return to;
         }
 
-        // The plain bake grown to the duplicate: an original's entry as it was,
-        // a copy's its original's marked active, every shape block laid out
-        // again for the new count. Padded to whole rows as the baker pads.
-        public static float[] ExtendBake(float[] floats, int n, int[] from, int shapes, int width)
+        // The plain bake grown to the duplicate: the range's entries as they were,
+        // then each copy's, its original's marked active, every shape block laid out
+        // again for the new count. count: the plain bake's entries, mesh ids from
+        // first on. Sized as the baker sizes.
+        public static float[] ExtendBake(float[] floats, int count, int first, int[] from, int shapes, out int width)
         {
-            int total = n + from.Length;
+            int total = count + from.Length;
             int used = 1 + total * 10 + shapes * total * 9;
-            var to = new float[width * Math.Max(1, (used + width - 1) / width)];
-            Array.Copy(floats, to, 1 + n * 10);
+            var to = new float[YapsBaker.Texels(used, out width)];
+            Array.Copy(floats, to, 1 + count * 10);
             for (int i = 0; i < from.Length; i++)
             {
-                Array.Copy(floats, 1 + from[i] * 10, to, 1 + (n + i) * 10, 9);
-                to[1 + (n + i) * 10 + 9] = 1;
+                Array.Copy(floats, 1 + (from[i] - first) * 10, to, 1 + (count + i) * 10, 9);
+                to[1 + (count + i) * 10 + 9] = 1;
             }
             for (int s = 0; s < shapes; s++)
             {
-                int was = 1 + n * 10 + s * n * 9, now = 1 + total * 10 + s * total * 9;
-                Array.Copy(floats, was, to, now, n * 9);
-                for (int i = 0; i < from.Length; i++) Array.Copy(floats, was + from[i] * 9, to, now + (n + i) * 9, 9);
+                int was = 1 + count * 10 + s * count * 9, now = 1 + total * 10 + s * total * 9;
+                Array.Copy(floats, was, to, now, count * 9);
+                for (int i = 0; i < from.Length; i++) Array.Copy(floats, was + (from[i] - first) * 9, to, now + (count + i) * 9, 9);
             }
             return to;
         }

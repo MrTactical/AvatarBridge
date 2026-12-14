@@ -806,10 +806,11 @@ namespace AvatarBridge.Regression
             for (int v = 0; v < Plug; v++)
                 foreach (float f in new[] { pos[v].x, pos[v].y, pos[v].z, nrm[v].x, nrm[v].y, nrm[v].z, tan[v].x, tan[v].y, tan[v].z, 1 })
                     floats[at++] = f;
-            if (copy) floats = YapsDuplicate.ExtendBake(floats, Plug, Enumerable.Range(0, Plug).ToArray(), 0, width);
+            int texWidth = width;
+            if (copy) floats = YapsDuplicate.ExtendBake(floats, Plug, 0, Enumerable.Range(0, Plug).ToArray(), 0, out texWidth);
             var bytes = new byte[floats.Length * 4];
             Buffer.BlockCopy(floats, 0, bytes, 0, bytes.Length);
-            bake = new Texture2D(width, floats.Length / width, TextureFormat.RGBA32, false, true)
+            bake = new Texture2D(texWidth, floats.Length / texWidth, TextureFormat.RGBA32, false, true)
                 { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0 };
             bake.SetPixelData(bytes, 0);
             bake.Apply(false, false);

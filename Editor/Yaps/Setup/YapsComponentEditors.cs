@@ -1505,6 +1505,122 @@ namespace AvatarBridge
             return from.Split(new[] { " · " }, System.StringSplitOptions.RemoveEmptyEntries).Contains(_filter);
         }
 
+        // The shapes the bend follows, picked from the mesh's own, with what each one can do.
+        // Empty follows every animated shape that moves the plug, which the bake decides.
+        void ShapeList(YapsPlug plug, BridgeElements.Card card)
+        {
+            var skin = plug.Target as SkinnedMeshRenderer;
+            var meshAsset = skin != null ? skin.sharedMesh : null;
+            if (meshAsset == null || meshAsset.blendShapeCount == 0) return;
+            card.Section("Shapes");
+            var list = serializedObject.FindProperty(nameof(YapsPlug.followShapes));
+            var root = plug.rootBone != null ? plug.rootBone : plug.transform;
+            var moving = YapsBaker.MovingShapes(skin, root);
+            var top = YapsNativeBuilder.AvatarRoot(plug.transform);
+            var animRoot = YapsSwapFollow.AnimationRootOf(top);
+            var animated = YapsCurveMirror.AnimatedShapes(YapsSwapFollow.RunnableClips(top).Where(YapsCurveMirror.UserOwned),
+                animRoot != null ? AnimationUtility.CalculateTransformPath(skin.transform, animRoot) : null);
+            var game = GameDriven(plug, skin);
+            // Lip sync is the one game-driven source the animator hears, as the loudest viseme.
+            var avatar = plug.GetComponentInParent<ABI.CCK.Components.CVRAvatar>(true);
+            if (avatar != null && avatar.useVisemeLipsync && avatar.bodyMesh == skin)
+            {
+                var lipToggle = BridgeElements.Bound(serializedObject, nameof(YapsPlug.followLipSync), "Follow lip sync",
+                    "Viseme shapes that move the plug move its bend while the wearer talks. ChilloutVR tells the " +
+                    "animator one viseme at a time, the loudest, so mixed sounds show the strongest. Adds a layer " +
+                    "to the avatar's controller. Bake again after changing it.");
+                lipToggle.TrackPropertyValue(serializedObject.FindProperty(nameof(YapsPlug.followLipSync)), _ => RebuildLater());
+                card.Body.Add(lipToggle);
+            }
+            var lipSync = YapsLipSync.Shapes(plug);
+            var all = Enumerable.Range(0, meshAsset.blendShapeCount).Select(meshAsset.GetBlendShapeName).ToList();
+            // The plug's own shapes first: a face mesh lists hundreds.
+            var names = moving.Concat(all.Where(n => !moving.Contains(n))).ToList();
+            var choices = new[] { "pick a shape" }.Concat(names).ToArray();
+
+            if (list.arraySize == 0)
+            {
+                var follows = moving.Where(n => animated.Contains(n) || lipSync.Contains(n)).ToList();
+                card.Body.Add(BridgeElements.Hint(follows.Count > 0
+                    ? $"Follows every shape an animation drives that moves the plug: {AvatarSurvey.Few(follows)}."
+                    : "No animation drives a shape that moves the plug, so the bake holds none.",
+                    "Add shapes to follow only those, in this order. Bake again after changing the list."));
+                var lost = moving.Where(n => game.ContainsKey(n) && !lipSync.Contains(n) && !animated.Contains(n)).ToList();
+                if (lost.Count > 0)
+                    card.Body.Add(BridgeElements.Notice(Tone.Warn,
+                        $"{AvatarSurvey.Few(lost)} {(lost.Count == 1 ? "moves" : "move")} the plug, but the game moves " +
+                        $"{(lost.Count == 1 ? "it" : "them")} itself ({string.Join(", ", lost.Select(n => game[n]).Distinct())}), " +
+                        "outside the animator, so the bend cannot follow."));
+            }
+            for (int i = 0; i < list.arraySize && i < YapsBaker.MaxShapes; i++)
+            {
+                int index = i;
+                var row = list.GetArrayElementAtIndex(i);
+                string shape = row.stringValue;
+                var popup = BridgeElements.Popup($"Shape {i + 1}", "A shape the bend follows.", choices,
+                    names.IndexOf(shape) + 1, picked =>
+                    {
+                        row.stringValue = picked > 0 ? names[picked - 1] : "";
+                        serializedObject.ApplyModifiedProperties();
+                        RebuildLater();
+                    });
+                popup.AddToClassList("ab-grow");
+                card.Body.Add(BridgeElements.Row(popup, BridgeElements.Btn("Remove", () =>
+                {
+                    list.DeleteArrayElementAtIndex(index);
+                    serializedObject.ApplyModifiedProperties();
+                    RebuildLater();
+                }, "Stops following this shape.", ButtonKind.Danger)));
+                if (string.IsNullOrEmpty(shape)) continue;
+                if (!all.Contains(shape))
+                    card.Body.Add(BridgeElements.Notice(Tone.Warn, $"\"{shape}\" is not on this mesh."));
+                else if (!moving.Contains(shape))
+                    card.Body.Add(BridgeElements.Hint("Moves none of the plug, so the bake leaves it out."));
+                else if (animated.Contains(shape))
+                    card.Body.Add(BridgeElements.Hint("An animation drives it, so the bend follows it."));
+                else if (lipSync.Contains(shape))
+                    card.Body.Add(BridgeElements.Hint("Lip sync moves it while the wearer talks, the loudest viseme at a time."));
+                else if (game.TryGetValue(shape, out string what))
+                    card.Body.Add(BridgeElements.Hint($"The game moves it itself ({what}), so the bend follows it only where an animation of your own drives its weight on the plug's material."));
+                else
+                    card.Body.Add(BridgeElements.Hint("Nothing animates it, so the bend follows it only where an animation of your own drives its weight on the plug's material."));
+            }
+            if (list.arraySize < YapsBaker.MaxShapes)
+            {
+                card.Body.Add(BridgeElements.ButtonRow(BridgeElements.TextLink("+ Follow a shape", () =>
+                {
+                    list.arraySize++;
+                    list.GetArrayElementAtIndex(list.arraySize - 1).stringValue = "";
+                    serializedObject.ApplyModifiedProperties();
+                    RebuildLater();
+                })));
+            }
+            if (list.arraySize > 0)
+                card.Body.Add(BridgeElements.Hint($"{list.arraySize} of {YapsBaker.MaxShapes} shapes, followed in this order. Bake again after changing the list."));
+        }
+
+        // Shapes the game writes past the animator on this mesh, with what writes them.
+        static Dictionary<string, string> GameDriven(YapsPlug plug, SkinnedMeshRenderer skin)
+        {
+            var found = new Dictionary<string, string>();
+            void Add(IEnumerable<string> shapes, string what)
+            {
+                if (shapes == null) return;
+                foreach (var s in shapes)
+                    if (!string.IsNullOrEmpty(s) && s != "-none-" && !found.ContainsKey(s)) found[s] = what;
+            }
+            var avatar = plug.GetComponentInParent<ABI.CCK.Components.CVRAvatar>(true);
+            if (avatar != null && avatar.bodyMesh == skin)
+            {
+                if (avatar.useVisemeLipsync) Add(avatar.visemeBlendshapes, "lip sync");
+                if (avatar.useBlinkBlendshapes) Add(avatar.blinkBlendshape, "blink");
+            }
+            if (avatar != null)
+                foreach (var tracking in avatar.GetComponentsInChildren<ABI.CCK.Components.CVRFaceTracking>(true))
+                    if (tracking.FaceMesh == skin) Add(tracking.FaceBlendShapes, "face tracking");
+            return found;
+        }
+
         // A fold the filter emptied is hidden.
         static void FinishFold(BridgeElements.Card fold)
         {
@@ -1687,6 +1803,13 @@ namespace AvatarBridge
                         into = fold.Body;
                     }
                 }
+                if (it.name == nameof(YapsPlug.followShapes))
+                {
+                    ShapeList(plug, mesh);
+                    continue;
+                }
+                // Drawn by ShapeList, and only where the mesh carries the visemes.
+                if (it.name == nameof(YapsPlug.followLipSync)) continue;
                 if (!Passes(from)) continue;
                 var drawn = YapsInspectorStyle.Field(it.Copy(), field, null, from);
                 into.Add(drawn);

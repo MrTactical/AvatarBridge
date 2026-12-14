@@ -108,11 +108,18 @@ namespace AvatarBridge
                             "the length other sockets read match the plug as it loads. Undo puts it back; Bake again after.");
             }
             float size = YapsBaker.LargestSize(YapsSwapFollow.RunnableClips(top), sizeBones);
-            var result = YapsBaker.Bake(renderer, chainRoot, dir, report, out string failure,
-                flipAxis: plug.flipAxis, sizeScale: size, keepPixels: plug.twoAtOnce);
+            // The slots that will wear the bake when not every one the plug reaches does, so
+            // the bake leaves out vertices no deform draws.
+            var wearing = plug.materialSlot >= 0 ? new List<int> { plug.materialSlot }
+                : plug.converted ? RecordedSlots(plug, renderer) : null;
+            ShapesFor(plug, renderer, out var wanted, out var fed);
+            var result = YapsBaker.Bake(renderer, chainRoot, dir, report, out string failure, wanted,
+                flipAxis: plug.flipAxis, sizeScale: size, keepPixels: plug.twoAtOnce, slots: wearing, fedShapes: fed);
             // A plain mesh moved onto the bounds copy; a re-bake keeps the copy and the record.
             if (filter != null && filter.sharedMesh != unbounded) { plug.boundsFrom = unbounded; EditorUtility.SetDirty(plug); }
             if (result == null) { o.Message = "could not bake: " + failure; return o; }
+            if (result.LeftOut.Count > 0) o.Notes.Add(YapsBaker.LeftOutNote(renderer.name, result.LeftOut, wanted != null));
+            var newMaps = new List<string>();
             // A plain mesh bakes in its own units; the markers and the
             // report want metres.
             float toMetres = result.FromSkinnedMesh ? 1f : Mathf.Abs(renderer.transform.lossyScale.z);
@@ -300,6 +307,7 @@ namespace AvatarBridge
                 // Re-bake: drop the replaced texture (12 MB per click otherwise),
                 // and the shader when its patch is out of date.
                 if (YapsShaderPatcher.IsStale(patched)) YapsShaderPatcher.Refresh(patched, report);
+                CarryNewMaps(plug, renderer, slot, patched, newMaps);
                 var previous = patched.GetTexture("_YAPS_Bake");
                 // THE SAME CALL A FRESH BAKE MAKES, never a hand-copied subset: one
                 // missed _YAPS_BakeScale and _YAPS_BakeGirth, so a re-baked plug
@@ -354,7 +362,7 @@ namespace AvatarBridge
 
             // The other reached slots carry the SAME deform, values copied from the
             // primary (one bake serves every submesh), or they tear apart.
-            int mirrored = MirrorToSlots(plug, renderer, patched, alsoSlots, dir, report);
+            int mirrored = MirrorToSlots(plug, renderer, patched, alsoSlots, dir, report, newMaps);
             if (mirrored > 0)
             {
                 o.Notes.Add($"The plug's vertices span {mirrored + 1} of this mesh's materials, so the " +
@@ -365,7 +373,11 @@ namespace AvatarBridge
             // And every OTHER mesh the same bones move. One plug, one frame,
             // a bake each.
             var meshes = new List<(Renderer, YapsBaker.Result)> { (renderer, result) };
-            int alsoMats = MirrorToRenderers(plug, renderer, result, dir, report, out int alsoMeshes, meshes, size, o.Notes);
+            int alsoMats = MirrorToRenderers(plug, renderer, result, dir, report, out int alsoMeshes, meshes, size, o.Notes, newMaps);
+            if (newMaps.Count > 0)
+                o.Notes.Add($"{BridgeElements.Count(newMaps.Count, "map", "maps")} the original materials gained after the last bake " +
+                            $"now reach the baked copies ({string.Join(", ", newMaps.Take(6))}{(newMaps.Count > 6 ? ", …" : "")}). " +
+                            "A map shows where the copy's own settings use it.");
             // The report is not shown from here, so the notes are. A coarse
             // first mesh stops every mesh; a coarse second one stops alone.
             if (result.PortalSpan < 0f) o.Notes.Add(YapsBaker.CoarseNote);
@@ -415,8 +427,9 @@ namespace AvatarBridge
             }
 
             o.Ok = true;
-            o.Message = $"Baked \"{renderer.name}\": {o.Length:0.###} m, {result.VertexCount} vertices, " +
-                        $"{BridgeElements.Count(result.Shapes.Count, "shape", "shapes")}, material \"{patched.name}\".";
+            o.Message = $"Baked \"{renderer.name}\": {o.Length:0.###} m, {result.VertexCount} of {result.MeshVertexCount} vertices, " +
+                        $"{BridgeElements.Count(result.Shapes.Count, "shape", "shapes")}, " +
+                        $"{result.Bake.width * result.Bake.height * 4 / 1024f:0.#} KB, material \"{patched.name}\".";
             o.Notes.Add(YapsPropBuilder.IsProp(AvatarRoot(plug.transform).gameObject)
                 ? "This plug is on a prop; make it a prop again so the prop carries the new bake."
                 : "This plug finds sockets through the screen atlas, and by their marker lights where the " +
@@ -504,6 +517,7 @@ namespace AvatarBridge
             int shapes = 0, switched = 0, scaled = 0;
             YapsCurveMirror.Purged = false;
             var own = meshes.Where(m => m.renderer == plug.Target).Select(m => m.result).FirstOrDefault();
+            var was = new List<string>(plug.bakedShapes);
             if (own != null) { plug.bakedShapes = new List<string>(own.Shapes); EditorUtility.SetDirty(plug); }
             foreach (var (renderer, result) in meshes)
             {
@@ -517,10 +531,11 @@ namespace AvatarBridge
                 var first = lane > 0 && renderer == plug.Target
                     ? top.GetComponentsInChildren<YapsPlug>(true).FirstOrDefault(p => p != plug && p.Target == renderer && p.bakedShapes.Count > 0)
                     : null;
-                if (baked.Count > 0)
+                // Even with nothing baked now: a shape the last bake held keeps its old curve.
+                if (baked.Count > 0 || (renderer == plug.Target && was.Count > 0))
                 {
                     shapes += YapsCurveMirror.MirrorShapes(clips, rendererPath, renderer, baked,
-                        result.MovingShapes, missed, lane, first?.bakedShapes);
+                        result.MovingShapes, missed, lane, first?.bakedShapes, renderer == plug.Target ? was : null);
                 }
                 // Somebody animating the component's own checkbox meant the
                 // deform, so give them the deform.
@@ -553,9 +568,27 @@ namespace AvatarBridge
             }
             if (missed.Count > 0)
             {
+                bool named = plug.followShapes.Any(s => !string.IsNullOrEmpty(s));
                 o.Notes.Add($"{BridgeElements.Count(missed.Count, "animated shape that moves the plug is", "animated shapes that move the plug are")} not in the bake " +
-                            $"({string.Join(", ", missed.Take(6))}); the bake holds the {YapsBaker.MaxShapes} that move it most.");
+                            $"({string.Join(", ", missed.Take(6))}): " +
+                            (named ? "they are not on the plug's Shapes list" : $"a plug follows {YapsBaker.MaxShapes} at most, so name the ones it should on its Shapes list") +
+                            ". The bend is slightly off while they are raised.");
             }
+        }
+
+        // What a plug's bake on this mesh follows: the plug's own list when it names one, else
+        // every shape the avatar's clips animate there, the clips WireSize mirrors.
+        static void ShapesFor(YapsPlug plug, Renderer renderer, out IList<string> wanted, out ISet<string> fed)
+        {
+            var named = plug.followShapes.Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
+            wanted = named.Count > 0 ? named : null;
+            fed = null;
+            if (wanted != null) return;
+            var top = AvatarRoot(plug.transform);
+            var animRoot = YapsSwapFollow.AnimationRootOf(top);
+            fed = YapsCurveMirror.AnimatedShapes(YapsSwapFollow.RunnableClips(top).Where(YapsCurveMirror.UserOwned),
+                animRoot != null ? AnimationUtility.CalculateTransformPath(renderer.transform, animRoot) : null);
+            if (renderer == plug.Target) fed.UnionWith(YapsLipSync.Shapes(plug));
         }
 
         // The chain root and its bone children by path: a size slider scales
@@ -1111,6 +1144,7 @@ namespace AvatarBridge
             var wanted = stages.Select(s => s.blendshape).ToList();
             var result = YapsBaker.Bake(renderer, socket.transform, dir, report, out string failure,
                 wanted, objectFrame: true);
+            var newMaps = new List<string>();
             if (result == null) return $"✗ {socket.name}: could not bake: {failure}";
             if (result.Shapes.Count == 0) return $"✗ {socket.name}: none of the named shapes exist on \"{renderer.name}\"";
 
@@ -1135,6 +1169,11 @@ namespace AvatarBridge
                 // Refresh a stale SHADER too, or the rebuild keeps old deform code.
                 // Values survive the swap; new properties arrive at defaults.
                 if (YapsShaderPatcher.IsStale(material)) YapsShaderPatcher.Refresh(material, report);
+                if (CarryNewMaps(socket.bakedFrom, material, socket.bakedMaps, socket.bakedMapsKnown, newMaps, out socket.bakedMaps))
+                {
+                    socket.bakedMapsKnown = true;
+                    EditorUtility.SetDirty(socket);
+                }
                 var previous = material.GetTexture("_YAPS_Bake");
                 // The fresh bake's own call: copying fields by hand left stale ones.
                 YapsBaker.Apply(result, material, result.FromSkinnedMesh);
@@ -1156,7 +1195,13 @@ namespace AvatarBridge
                 }
                 material = YapsBaker.Apply(result, source, shader, dir, result.FromSkinnedMesh);
                 material.SetFloat("_YAPS_Enabled", 0f);
-                if (socket.bakedFrom == null) { socket.bakedFrom = mats[slot]; EditorUtility.SetDirty(socket); }
+                if (socket.bakedFrom == null)
+                {
+                    socket.bakedFrom = mats[slot];
+                    socket.bakedMaps = MapsOf(socket.bakedFrom);
+                    socket.bakedMapsKnown = true;
+                    EditorUtility.SetDirty(socket);
+                }
                 RecordSocketSlot(socket, renderer, slot);
                 var wasSocket = mats[slot];
                 // The body sits outside the socket's undo: Ctrl+Z left the patched
@@ -1187,7 +1232,8 @@ namespace AvatarBridge
             material.SetFloat("_YAPS_SocketNoSelfExclude",
                 OwnPlugRestsOn(socket) && !undecidable ? 0f : 1f);
             EditorUtility.SetDirty(material);
-            return $"✓ {socket.name}: {BridgeElements.Count(result.Shapes.Count, "shape", "shapes")} staged on \"{renderer.name}\"";
+            return $"✓ {socket.name}: {BridgeElements.Count(result.Shapes.Count, "shape", "shapes")} staged on \"{renderer.name}\"" +
+                   (newMaps.Count > 0 ? $"; {BridgeElements.Count(newMaps.Count, "map", "maps")} its original material gained since the last bake now reach the copy" : "");
         }
 
         // Whether this socket hangs off an arm or a leg. Ownership is the hip
@@ -1397,7 +1443,7 @@ namespace AvatarBridge
         // Patch each extra slot and give it the primary's deform exactly.
         // Returns how many were mirrored.
         static int MirrorToSlots(YapsPlug plug, Renderer renderer, Material primary,
-            List<int> slots, string dir, BridgeReport report)
+            List<int> slots, string dir, BridgeReport report, List<string> carried)
         {
             if (slots == null || slots.Count == 0) return 0;
             var mats = renderer.sharedMaterials;
@@ -1417,6 +1463,7 @@ namespace AvatarBridge
                     if (again != null)
                     {
                         YapsShaderPatcher.Wear(was, again);
+                        CarryNewMaps(plug, renderer, i, was, carried);
                         CopyYapsProperties(primary, was);
                         EditorUtility.SetDirty(was);
                         done++;
@@ -1430,6 +1477,7 @@ namespace AvatarBridge
                     target = was;
                     if (YapsShaderPatcher.IsStale(target)) YapsShaderPatcher.Refresh(target, report);
                     YapsShaderPatcher.Wear(target, YapsShaderPatcher.WithRole(target, YapsShaderPatcher.Roles.Plug, report) ?? target.shader);
+                    CarryNewMaps(plug, renderer, i, target, carried);
                     CopyYapsProperties(primary, target);
                     EditorUtility.SetDirty(target);
                     done++;
@@ -1465,6 +1513,12 @@ namespace AvatarBridge
         public static void CopyYapsProperties(Material from, Material to, List<string> missing = null)
         {
             if (from == null || to == null) return;
+            // A shader from before bake ranges reads a ranged bake from id 0 and tears the
+            // mesh: a swapped-in look baked under an older version is brought up to date first.
+            bool ranged = from.HasProperty("_YAPS_BakeFirst")
+                          && (from.GetFloat("_YAPS_BakeFirst") != 0f || from.GetFloat("_YAPS_CopyShift") != 0f);
+            if (ranged && !to.HasProperty("_YAPS_BakeFirst") && YapsShaderPatcher.IsStale(to))
+                YapsShaderPatcher.Refresh(to, null);
             bool wasDuplicate = YapsShaderPatcher.Duplicate(to);
             var shader = from.shader;
             for (int i = 0; i < ShaderUtil.GetPropertyCount(shader); i++)
@@ -1500,6 +1554,9 @@ namespace AvatarBridge
             // and only the copy's own shader hides it.
             if (YapsShaderPatcher.Duplicate(to) != wasDuplicate && YapsShaderPatcher.IsStale(to))
                 YapsShaderPatcher.Refresh(to, null);
+            // Still unable to read the range: off rather than torn.
+            if (ranged && !to.HasProperty("_YAPS_BakeFirst") && to.HasProperty("_YAPS_Enabled"))
+                to.SetFloat("_YAPS_Enabled", 0f);
         }
 
         // By OutputRoot, which survives a shader revert; names and properties do not.
@@ -1572,8 +1629,53 @@ namespace AvatarBridge
             if (plug == null || was == null) return;
             var found = plug.bakedSlots.FirstOrDefault(b => b != null && b.slot == slot && Same(b.renderer, on, plug));
             if (found != null) return;                  // the first bake owns the record
-            plug.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = was, renderer = on });
+            plug.bakedSlots.Add(new YapsPlug.BakedSlot { slot = slot, was = was, renderer = on, maps = MapsOf(was), mapsKnown = true });
             EditorUtility.SetDirty(plug);
+        }
+
+        // Texture properties a material has filled, YAPS's own aside.
+        static List<string> MapsOf(Material m)
+        {
+            var maps = new List<string>();
+            if (m == null || m.shader == null) return maps;
+            for (int i = 0; i < m.shader.GetPropertyCount(); i++)
+            {
+                if (m.shader.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Texture) continue;
+                string name = m.shader.GetPropertyName(i);
+                if (!name.StartsWith("_YAPS_", System.StringComparison.Ordinal) && m.GetTexture(name) != null) maps.Add(name);
+            }
+            return maps;
+        }
+
+        // Maps the original gained after the bake, onto its copy: a re-bake keeps the copy, so
+        // they never arrived. Only into a slot the copy leaves empty, and not one the original
+        // already had filled at the last bake, so a map taken off the copy by hand stays off.
+        // Floats, colours and keywords are the copy's own. carried: the names, for the notes.
+        static void CarryNewMaps(YapsPlug plug, Renderer on, int slot, Material copy, List<string> carried)
+        {
+            var record = plug.bakedSlots.FirstOrDefault(b => b != null && b.slot == slot && b.was != null && Same(b.renderer, on, plug));
+            if (record == null || !CarryNewMaps(record.was, copy, record.maps, record.mapsKnown, carried, out record.maps)) return;
+            record.mapsKnown = true;
+            EditorUtility.SetDirty(plug);
+        }
+
+        // maps, known: what the record held; now: what it should hold after.
+        static bool CarryNewMaps(Material was, Material copy, List<string> maps, bool known, List<string> carried, out List<string> now)
+        {
+            now = maps;
+            if (was == null || copy == null || was == copy) return false;
+            now = MapsOf(was);
+            foreach (string name in now)
+            {
+                if (known && maps.Contains(name)) continue;
+                if (!copy.HasProperty(name) || copy.GetTexture(name) != null) continue;
+                copy.SetTexture(name, was.GetTexture(name));
+                copy.SetTextureScale(name, was.GetTextureScale(name));
+                copy.SetTextureOffset(name, was.GetTextureOffset(name));
+                carried?.Add($"{name} on \"{copy.name}\"");
+            }
+            EditorUtility.SetDirty(copy);
+            return true;
         }
 
         // A converted plug's slots on one mesh, in the order the converter
@@ -1601,7 +1703,7 @@ namespace AvatarBridge
         // either way.
         static int MirrorToRenderers(YapsPlug plug, Renderer primaryRenderer, YapsBaker.Result primary,
             string dir, BridgeReport report, out int meshes, List<(Renderer, YapsBaker.Result)> joined, float size,
-            List<string> notes = null)
+            List<string> notes = null, List<string> carried = null)
         {
             meshes = 0;
             if (plug == null) return 0;
@@ -1694,8 +1796,9 @@ namespace AvatarBridge
                     continue;
                 }
 
+                ShapesFor(plug, skin, out var wanted, out var fed);
                 var result = YapsBaker.Bake(skin, converted || byHand ? chain : plug.rootBone, dir, report, out string failure,
-                    flipAxis: plug.flipAxis, shareFrameWith: primary, sizeScale: size);
+                    wanted, flipAxis: plug.flipAxis, shareFrameWith: primary, sizeScale: size, fedShapes: fed);
                 if (result == null)
                 {
                     report?.Warning("YAPS", $"\"{skin.name}\" could not join the plug",
@@ -1704,7 +1807,8 @@ namespace AvatarBridge
                     if (byHand) notes?.Add($"\"{skin.name}\" (Extra Renderers) could not be baked: {failure}. It stays rigid.");
                     continue;
                 }
-                int patched = PatchExtra(plug, skin, result, slots, dir, report);
+                if (result.LeftOut.Count > 0) notes?.Add(YapsBaker.LeftOutNote(skin.name, result.LeftOut, wanted != null));
+                int patched = PatchExtra(plug, skin, result, slots, dir, report, carried);
                 if (patched > 0) { done += patched; meshes++; joined.Add((skin, result)); }
                 else if (byHand) notes?.Add($"\"{skin.name}\" (Extra Renderers) has no material that could be patched, so it stays rigid.");
             }
@@ -1725,7 +1829,7 @@ namespace AvatarBridge
         // This renderer's own bake plus the knobs. Not MirrorToSlots: that
         // would hand over the primary's bake texture and vertex count.
         static int PatchExtra(YapsPlug plug, SkinnedMeshRenderer skin, YapsBaker.Result result,
-            List<int> slots, string dir, BridgeReport report)
+            List<int> slots, string dir, BridgeReport report, List<string> carried)
         {
             var mats = skin.sharedMaterials;
             int done = 0;
@@ -1752,6 +1856,7 @@ namespace AvatarBridge
                     if (YapsShaderPatcher.IsStale(target)) YapsShaderPatcher.Refresh(target, report);
                     else YapsShaderPatcher.Wear(target, shader);
                     YapsShaderPatcher.Wear(target, YapsShaderPatcher.WithRole(target, YapsShaderPatcher.Roles.Plug, report) ?? target.shader);
+                    CarryNewMaps(plug, skin, i, target, carried);
                     YapsBaker.Apply(result, target, true);
                 }
                 else

@@ -229,13 +229,19 @@ namespace AvatarBridge
             // A plain mesh moves onto a bounds copy in the bake; Remove needs the original.
             var filter = renderer.GetComponent<MeshFilter>();
             var unbounded = filter != null ? filter.sharedMesh : null;
+            // Only what the avatar's clips animate there: the mirror can feed nothing else.
+            var clipsForShapes = YapsCurveMirror.ClipsOf(ctx.MergedController).ToList();
             var result = YapsBaker.Bake(renderer, plugRoot, ctx.OutputDir + "/YAPS", ctx.Report,
-                out string bakeFailure, sizeScale: size);
+                out string bakeFailure, sizeScale: size,
+                fedShapes: YapsCurveMirror.AnimatedShapes(clipsForShapes, ctx.PathInTarget(renderer.transform)));
             if (result == null)
             {
                 ctx.Report.Warning(Category, $"Could not bake the plug at {where}", bakeFailure);
                 return;
             }
+            if (result.LeftOut.Count > 0)
+                ctx.Report.Converted(Category, $"The plug at {where} follows its animated shapes only",
+                    YapsBaker.LeftOutNote(renderer.name, result.LeftOut, false));
 
             // Every slot the plug uses: an unpatched tip slot hangs in the air.
             // result.Root, not plugRoot: the bake may have descended to the shaft.
@@ -292,13 +298,17 @@ namespace AvatarBridge
                 }
                 if (ctx.YapsPlugs.Any(p => p.Renderer == skin || p.Extras.Any(e => e.Renderer == skin))) continue;
                 var extra = YapsBaker.Bake(skin, result.Root, ctx.OutputDir + "/YAPS", ctx.Report,
-                    out string extraFailure, shareFrameWith: result, sizeScale: size);
+                    out string extraFailure, shareFrameWith: result, sizeScale: size,
+                    fedShapes: YapsCurveMirror.AnimatedShapes(clipsForShapes, ctx.PathInTarget(skin.transform)));
                 if (extra == null)
                 {
                     ctx.Report.Warning(Category, $"\"{skin.name}\" could not join the plug at {where}",
                         $"Most of it rides the plug's bones, but it could not be baked ({extraFailure}), so it stays rigid.");
                     continue;
                 }
+                if (extra.LeftOut.Count > 0)
+                    ctx.Report.Converted(Category, $"\"{skin.name}\" follows its animated shapes only",
+                        YapsBaker.LeftOutNote(skin.name, extra.LeftOut, false));
                 var mesh = new BridgeContext.YapsPlugMesh { Renderer = skin, Shapes = extra.Shapes, MovingShapes = extra.MovingShapes };
                 foreach (int slot in MaterialSlotsOf(skin, result.Root))
                 {
@@ -1589,8 +1599,8 @@ namespace AvatarBridge
             {
                 ctx.Report.Warning(Category,
                     $"{BridgeElements.Count(missed.Count, "animated plug blendshape is", "animated plug blendshapes are")} not in the bake",
-                    $"{string.Join(", ", missed.Take(8))}{(missed.Count > 8 ? ", …" : "")}: past the " +
-                    $"{YapsBaker.MaxShapes} that move it most. The bend is slightly off while they are raised.");
+                    $"{string.Join(", ", missed.Take(8))}{(missed.Count > 8 ? ", …" : "")}: a plug follows " +
+                    $"{YapsBaker.MaxShapes} at most. The bend is slightly off while they are raised.");
             }
         }
 

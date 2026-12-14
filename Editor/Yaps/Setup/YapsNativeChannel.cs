@@ -45,6 +45,8 @@ namespace AvatarBridge
             {
                 string tags = YapsTagMenu.Build(avatar, controller);
                 if (tags != null && !lines.Contains("✓ " + tags)) lines.Add("✓ " + tags);
+                string lipSync = YapsLipSync.Build(avatar, controller);
+                if (lipSync != null && !lines.Contains("✓ " + lipSync)) lines.Add("✓ " + lipSync);
                 string readout = YapsDebugOverlayBuilder.Menu(avatar, controller);
                 if (readout != null && !lines.Contains("✓ " + readout)) lines.Add("✓ " + readout);
                 dead.AddRange(YapsToggles.DeadBindings(avatar.gameObject, controller));

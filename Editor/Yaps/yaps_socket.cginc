@@ -93,7 +93,9 @@ void YapsSocketDeform(inout float3 position, inout float3 normal, inout float3 t
 
     uint total = (uint) max(_YAPS_VertexCount, 0);
     uint shapeCount = (uint) max(_YAPS_ShapeCount, 0);
-    if (vertexId >= total || shapeCount == 0) return;
+    // The bake holds the ids from its first vertex on; an id before it wraps past total.
+    uint bakeIndex = vertexId - (uint) max(_YAPS_BakeFirst, 0);
+    if (bakeIndex >= total || shapeCount == 0) return;
 
     // Mesh origin says whose socket, baked offset says where. Plain meshes only:
     // skinned ones draw with an identity matrix, so both land near the world
@@ -132,7 +134,7 @@ void YapsSocketDeform(inout float3 position, inout float3 normal, inout float3 t
         weight *= _YAPS_SocketPower;
         if (weight <= 0.0001) continue;
 
-        uint at = block + s * total * 9 + vertexId * 9;
+        uint at = block + s * total * 9 + bakeIndex * 9;
         position += YapsReadFloat3(at) * (weight * positionScale);
         normal += YapsReadFloat3(at + 3) * (weight * normalScale);
         tangent += YapsReadFloat3(at + 6) * (weight * tangentScale);

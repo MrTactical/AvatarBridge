@@ -94,10 +94,14 @@ namespace AvatarBridge.Regression
             var copies = dup != null ? dup.vertices.Skip(n).ToArray() : new Vector3[0];
             Check(copies.Length > 0 && copies.All(v => v == copies[0]), $"every copy on one point ({copies.Distinct().Count()} distinct)");
             var bake = m.GetTexture("_YAPS_Bake") as Texture2D;
-            int wantRows = Mathf.CeilToInt((1 + total * 10f) / 8192);
-            Check(Copy(m) == n && m.GetFloat("_YAPS_VertexCount") == total && bake != null && bake.height >= wantRows,
-                $"the material: copy start {Copy(m)} (want {n}), vertex count {m.GetFloat("_YAPS_VertexCount")} (want {total}), " +
-                $"bake {bake?.width}x{bake?.height} (at least {wantRows} rows)");
+            // The bake holds the plug's own ids, then the copies' entries straight after; the
+            // shift skips the source's ids between the range's end and the first copy.
+            int first = (int) m.GetFloat("_YAPS_BakeFirst"), entries = (int) m.GetFloat("_YAPS_VertexCount");
+            int shift = (int) m.GetFloat("_YAPS_CopyShift"), range = entries - (total - n);
+            int wantRows = Mathf.CeilToInt((1 + entries * 10f) / 8192);
+            Check(Copy(m) == n && range == shaftVertices && first + range + shift == n && bake != null && bake.height >= wantRows,
+                $"the material: copy start {Copy(m)} (want {n}), first {first}, entries {entries} ({range} plug, want {shaftVertices}), " +
+                $"shift {shift} (want {n - first - range}), bake {bake?.width}x{bake?.height} (at least {wantRows} rows)");
             string plainName = PlainName(m), copyName = YapsShaderPatcher.CurrentNameFor(m);
             Check(m.shader.name == copyName && copyName != plainName && !YapsShaderPatcher.IsStale(m),
                 $"the copy's own shader: \"{m.shader.name}\", current \"{copyName}\", plain \"{plainName}\"");
@@ -121,7 +125,8 @@ namespace AvatarBridge.Regression
             o = YapsNativeBuilder.Bake(plug);
             m = skin.sharedMaterials[0];
             swapped = plug.variants.FirstOrDefault(v => v != null && v.slot == 0)?.material;
-            Check(o.Ok && Base(plug, skin) == source && plug.dupFrom == null && Copy(m) == 0 && m.GetFloat("_YAPS_VertexCount") == n
+            Check(o.Ok && Base(plug, skin) == source && plug.dupFrom == null && Copy(m) == 0
+                  && m.GetFloat("_YAPS_VertexCount") == shaftVertices && m.GetFloat("_YAPS_CopyShift") == 0
                   && m.shader.name == plainName && !YapsShaderPatcher.IsStale(m),
                 $"ticked off: back on the source ({Base(plug, skin)?.name}), start {Copy(m)}, vertex count {m.GetFloat("_YAPS_VertexCount")}, \"{m.shader.name}\"");
             Check(swapped != null && Copy(swapped) == 0 && !YapsShaderPatcher.IsStale(swapped),

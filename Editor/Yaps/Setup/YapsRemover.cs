@@ -397,6 +397,8 @@ namespace AvatarBridge
                 {
                     string key = YapsTagMenu.Parameter(avatar, plug);
                     if (RemoveChoosers(avatar, ControllersOf(top), k => k == key).Count > 0) done.Add("its tag chooser");
+                    string lipSync = YapsLipSync.LayerOf(avatar, plug);
+                    if (ControllersOf(top).Count(c => YapsLipSync.RemoveLayer(c, lipSync)) > 0) done.Add("its lip sync layer");
                 }
             }
 

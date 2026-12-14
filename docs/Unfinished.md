@@ -333,6 +333,47 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 76. YAPS bakes hold only what bends, and a plug picks the shapes it follows. Joe, 2026-12-14. IN PROGRESS on dev
+**Check:** a re-baked plug bends in game as before (wearer and a remote viewer), with a followed
+shape at 0 and at 100; a socket opens through its stages; a Two at once plug whose range ends
+before the mesh's last vertex shows both copies; the CCK's texture memory drops by the bake's
+reported size; a map added to a material after its bake shows on the copy after a re-bake.
+
+A plug on a big shared mesh baked the whole mesh: 16 shapes x 9 floats + 10 per vertex for every
+vertex, one float per RGBA32 texel. One avatar's tongue plug cost 15.1 MiB for 2,667 bending
+vertices on a 25,737-vertex body, and only one of its 16 shapes was ever fed.
+- **Range.** `_YAPS_BakeFirst` on the material; `_YAPS_VertexCount` is the entries the bake holds.
+  The range covers vertices with any plug weight, in the slots that wear the bake when the plug
+  names its slot (`materialSlot`) or a conversion recorded them. The texture is as narrow as the
+  floats need (`YapsBaker.Texels`). Defaults read old bakes exactly as before.
+- **Two at once.** The copies' entries follow the range's; `_YAPS_CopyShift` skips the mesh ids
+  between the range's end and the first copy. The mapping is one function (`YapsBakeIndex`) so a
+  probe shader can check it; the debug views hide the copy.
+- **Shapes.** A plug naming none bakes the shapes its avatar's clips animate on the mesh (the clips
+  the curve mirror writes into), top 16 by movement. `YapsPlug.followShapes` overrides, in its own
+  order, minus a name that moves none of the plug. Sockets are unchanged. A shape that changes slot
+  takes its mirrored curve along (`DropMovedSlots`); a curve written on a slot by hand stays.
+- **Picker.** The plug inspector's *Shapes* section (`ShapeList`): the plug's own shapes first, a
+  label per row from what can drive it (an animation, lip sync, the game alone, nothing).
+- **Lip sync** (`YapsPlug.followLipSync`, off by default, `YapsLipSync`): on the CVRAvatar's
+  `bodyMesh`, viseme shapes that move the plug join the bake, and one layer per plug turns
+  `VisemeIdx`/`VisemeLoudness` into their weights. Unverified: that `VisemeIdx` follows the CCK's
+  `visemeBlendshapes` order (decompile only), and that remote copies feed it as the decompile says.
+- **Material copies.** A re-bake carries a map the original gained since the last bake into a slot
+  the copy left empty (`CarryNewMaps`); `BakedSlot.maps` and `YapsSocket.bakedMaps` remember what
+  the original had, so a map taken off the copy stays off.
+- Cut after review: half-float packing (a second read path in every variant against a measured
+  compile budget, for 30-40% more) and a socket format without the base block (a few KB inside a
+  range).
+
+Tests: `BakeRangeTest` (a ranged bake draws where a whole-mesh bake does, 0 um; the index probe
+for the copy), `PlugShapeChoiceTest` (Run, RunUi, RunLipSync), `RebakeCarriesMapsTest` (failed on
+the old code), `DuplicateRoundTripTest` updated.
+
+Left: a shape's in-between frames still bake as its last frame scaled (old, `HoldShapes` and
+`CaptureShapes`); a second plug on a shared mesh still bakes shapes past its lane's share of the 16
+slots (reported, not trimmed).
+
 ### 75. Floor Adjuster and a plug's Extra Renderers: two patches from kneesox. Joe, 2026-12-13. SHIPPED in 5.0.9, in-game check owed
 **Check:** an avatar with Floor Adjuster *by scale*, converted with **Apply Floor Adjuster** on,
 stands at the adjusted height in ChilloutVR with its limbs the right size (only *by skeleton* has been

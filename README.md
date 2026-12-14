@@ -1161,6 +1161,7 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 | See it work | **Preview into a hole**, **Preview through a ring**, **In-game readout** | See [Testing it](#testing-it) |
 | Mesh | The mesh, **Root Bone** | For a skinned mesh, the bone the shaft grows from. Leave it empty for a mesh that is only the plug |
 | Mesh | **Extra Renderers** | More skinned meshes that bend as one with the plug: a sheath, a skin layer, a toy over it. See below |
+| Mesh | *Shapes* | The blendshapes the bend follows, in order, up to sixteen. Empty follows every shape an animation drives that moves the plug. **Follow lip sync** adds the visemes. See below |
 | Mesh | **Two At Once** | A second copy of the plug. See [Two at once](#two-at-once) |
 | Mesh | *Measurement* | Flip the axis or override the length when the measurement is wrong |
 | How it moves | *Shape at rest* | Curvature, a second bend near the tip, stiffness at the base |
@@ -1176,6 +1177,26 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 
 - **Knobs are live.** They write straight to the plug's material, and the material's own YAPS panel
   writes back. Mesh, bone and measurement changes need a re-bake.
+- **A bake holds only what bends.** Its texture keeps the vertices the plug bends and the shapes it
+  follows, not the whole mesh. A plug of 2,667 vertices on a mesh of 25,737 went from 15.1 MiB of
+  texture memory to about 0.2 MiB. The bake message gives the vertices it holds and its size. Bakes
+  made before 5.1 still work; bake again to get the smaller file.
+- **Shapes it follows.** The bend follows a blendshape only when the material is given its weight,
+  and only an animation can give it. So the bake keeps the shapes your animations drive that move
+  the plug, up to sixteen, and names the rest in the bake message. A shape held at a weight stays in
+  the plug's rest shape. Lip sync, blink and face tracking move shapes themselves, outside the
+  animator, so a plug cannot follow those.
+- **Picking the shapes.** **+ Follow a shape** under *Shapes* in the Mesh card lists the plug's own
+  shapes first. With a list, the bake keeps those, in that order, and nothing else. Each row says
+  what its shape can do. List a shape your own animator layer drives by writing the plug's weight
+  (`_YAPS_ShapeWeights`): nothing else tells the bake it is needed. Bake again after changing the
+  list.
+- **Follow lip sync** shows under *Shapes* on the mesh that carries the visemes. Ticked, viseme
+  shapes that move the plug move its bend while you talk. ChilloutVR tells the animator one viseme
+  at a time, the loudest, so mixed sounds show the strongest, and nothing moves while native face
+  tracking has taken over the mouth. It adds the `VisemeIdx` and `VisemeLoudness` parameters and one
+  layer, `YAPS lip sync <plug>`, to the avatar's controller. **Remove this plug** takes the layer
+  out.
 - **Extra Renderers.** The bake already takes other meshes weighted along the shaft. List a mesh
   here when it is left out, such as one that touches only the plug's root bone, or when **Material
   Slot** is set. Each listed mesh takes the plug's frame, length, knobs and menu toggle, and must be a
@@ -3099,6 +3120,13 @@ across a room. Update the mod.
 
 On your own avatar, leave the plug's **Toy Mod Length** on (*How sockets find it*, on by default) and
 bake again. A toy then answers the plug itself, within one plug length, and not the rest of the body.
+
+#### YAPS: a map added to a material after baking does not show
+
+Bake again. A map the original material gained since the last bake is copied onto the baked copy,
+into a slot the copy left empty. A map you took off the copy stays off, and a map you swapped on
+the original that the copy already has is not copied: set that one on the copy. A map that needs a
+feature switched on shows once that switch is on in the copy.
 
 #### YAPS: a YAPS avatar moved to another project names a missing shader
 

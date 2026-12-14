@@ -65,7 +65,7 @@ Shader "Hidden/YapsBendCapture"
                     _YapsCapture[v.id] = float4(mul(unity_ObjectToWorld, float4(p, 1)).xyz, 1);
                 if (_YapsCaptureOn > 0.5 && _YapsTwinAt > 0.5 && (v.id == (uint) _YapsTwinA || v.id == (uint) _YapsTwinB))
                 {
-                    YapsVertex b = YapsReadBaked(v.id);
+                    YapsVertex b = YapsReadBaked(v.id - (uint) max(_YAPS_BakeFirst, 0));
                     YapsRoot r = YapsRecoverRoot(b, v.vertex.xyz, v.normal, v.tangent.xyz);
                     uint at = (uint) _YapsTwinAt + (v.id == (uint) _YapsTwinA ? 0 : 16);
                     _YapsCapture[at] = float4(r.position, r.recovered);

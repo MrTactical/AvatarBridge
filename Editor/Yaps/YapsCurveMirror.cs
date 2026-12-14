@@ -61,28 +61,69 @@ namespace AvatarBridge
             foreach (var b in AnimationUtility.GetCurveBindings(clip)
                          .Where(b => b.path == rendererPath && YapsToggles.Bare(b.propertyName) == bound).ToList())
             {
-                var old = AnimationUtility.GetEditorCurve(clip, b);
-                if (old == null || old.length != now.length) continue;
-                bool same = true;
-                for (int i = 0; i < old.length && same; i++)
-                    same = Mathf.Approximately(old[i].time, now[i].time) && Mathf.Approximately(old[i].value, now[i].value);
-                if (!same) continue;
+                if (!Same(AnimationUtility.GetEditorCurve(clip, b), now)) continue;
                 AnimationUtility.SetEditorCurve(clip, b, null);
                 purged = true;
             }
             return purged;
         }
 
+        static bool Same(AnimationCurve a, AnimationCurve b)
+        {
+            if (a == null || b == null || a.length != b.length) return false;
+            for (int i = 0; i < a.length; i++)
+                if (!Mathf.Approximately(a[i].time, b[i].time) || !Mathf.Approximately(a[i].value, b[i].value)) return false;
+            return true;
+        }
+
+        // A shape the last bake held in another slot, or not at all now, leaves its curve on
+        // the old slot, where it would drive whatever shape sits there now. Only a curve that
+        // is the mirror's copy of that shape's own goes: one a user wrote on a slot stays.
+        static void DropMovedSlots(AnimationClip clip, string rendererPath, IList<string> wasShapes,
+            IList<string> bakedShapes, int lane)
+        {
+            var bindings = AnimationUtility.GetCurveBindings(clip).Where(b => b.path == rendererPath).ToList();
+            for (int i = 0; i < wasShapes.Count && i < YapsBaker.MaxShapes; i++)
+            {
+                string shape = wasShapes[i];
+                if (bakedShapes.IndexOf(shape) == i) continue;
+                var source = bindings.FirstOrDefault(b => b.propertyName == "blendShape." + shape);
+                if (source.propertyName == null) continue;
+                var scaled = Scaled(AnimationUtility.GetEditorCurve(clip, source), 0.01f);
+                int slot = ShapeSlot(i, lane);
+                string bound = YapsToggles.Bound(WeightPack(slot)) + "." + "xyzw"[slot & 3];
+                foreach (var b in bindings.Where(b => YapsToggles.Bare(b.propertyName) == bound))
+                    if (Same(AnimationUtility.GetEditorCurve(clip, b), scaled)) AnimationUtility.SetEditorCurve(clip, b, null);
+            }
+        }
+
         // Set when a lane-1 mirror took out its own pre-lane curve, so the
         // other plug on the mesh wants mirroring again.
         public static bool Purged;
 
+        // The shapes clips animate on the renderer: the only weights the mirror can hand the
+        // material. Lip sync, blink and face tracking write theirs past the animator.
+        public static HashSet<string> AnimatedShapes(IEnumerable<AnimationClip> clips, string rendererPath)
+        {
+            var shapes = new HashSet<string>();
+            if (rendererPath == null) return shapes;
+            foreach (var clip in clips)
+            {
+                if (clip == null) continue;
+                foreach (var binding in AnimationUtility.GetCurveBindings(clip))
+                    if (binding.path == rendererPath && binding.propertyName.StartsWith("blendShape.", StringComparison.Ordinal))
+                        shapes.Add(binding.propertyName.Substring("blendShape.".Length));
+            }
+            return shapes;
+        }
+
         // Shape curves on the renderer become weight curves on its material.
         // Returns how many were written; `missed` names animated shapes that
         // move the plug but are not in the bake.
+        // wasShapes: the shapes this plug's last bake held on the mesh, in their slots.
         public static int MirrorShapes(IEnumerable<AnimationClip> clips, string rendererPath, Renderer renderer,
             IList<string> bakedShapes, ICollection<string> movingShapes, ISet<string> missed, int lane = 0,
-            IList<string> firstShapes = null)
+            IList<string> firstShapes = null, IList<string> wasShapes = null)
         {
             int written = 0;
             foreach (var clip in clips)
@@ -91,6 +132,7 @@ namespace AvatarBridge
                 {
                     continue;
                 }
+                if (wasShapes != null) DropMovedSlots(clip, rendererPath, wasShapes, bakedShapes, lane);
                 foreach (var binding in AnimationUtility.GetCurveBindings(clip))
                 {
                     if (binding.path != rendererPath

@@ -52,6 +52,7 @@ Shader "YAPS/Debug Overlay"
         // instead of reading zero.
         _YAPS_Bake ("YAPS baked data", 2D) = "black" {}
         _YAPS_VertexCount ("YAPS vertex count", Float) = 0
+        _YAPS_BakeFirst ("YAPS bake's first vertex", Float) = 0
         _YAPS_Enabled ("YAPS enabled", Range(0,1)) = 1
         _YAPS_Length ("YAPS plug length", Float) = 1
         _YAPS_Overrun ("YAPS allow overrun", Range(0,1)) = 1
@@ -65,6 +66,7 @@ Shader "YAPS/Debug Overlay"
         _YAPS_BakeSkinScale ("YAPS bake skin scale", Float) = 0
         _YAPS_PortalSpan ("YAPS portal band (-1 too coarse)", Float) = 0
         _YAPS_CopyStart ("YAPS second copy's first vertex", Float) = 0
+        _YAPS_CopyShift ("YAPS ids skipped before the copy", Float) = 0
         _YAPS_FrameFromVertex ("YAPS frame from vertex", Range(0,1)) = 0
         _YAPS_SocketPos ("YAPS socket position", Vector) = (0,0,0,0)
         _YAPS_SocketForward ("YAPS socket forward", Vector) = (0,0,0,0)
@@ -197,10 +199,12 @@ Shader "YAPS/Debug Overlay"
 
                 // The same YapsRecoverRoot call YapsDeform makes, so this is
                 // the frame the plug really bends from.
-                YapsVertex baked = YapsReadBaked((uint) max(_YAPS_AnchorVertex, 0));
+                // The anchor is a mesh id; the bake starts at its first vertex.
+                uint anchorEntry = (uint) max(_YAPS_AnchorVertex, 0) - (uint) max(_YAPS_BakeFirst, 0);
+                YapsVertex baked = YapsReadBaked(anchorEntry);
                 // The raw base normal: YapsReadBaked normalises with a fallback, so its
                 // normal is never zero even when nothing was read.
-                float bakeRead = length(YapsReadFloat3(1 + (uint) max(_YAPS_AnchorVertex, 0) * 10 + 3)) > 0.001 ? 1.0 : 0.0;
+                float bakeRead = length(YapsReadFloat3(1 + anchorEntry * 10 + 3)) > 0.001 ? 1.0 : 0.0;
                 YapsRoot root = YapsRecoverRoot(baked, v.vertex.xyz, v.normal, v.tangent.xyz);
                 // 0 the object's axes (plain mesh, by design), 1 refused (a
                 // fault: the deform leaves the vertex alone), 2 recovered.
@@ -388,7 +392,8 @@ Shader "YAPS/Debug Overlay"
                 {
                     // Red: a re-bake moved the anchor or the bake is another
                     // mesh's, so every other cell is wrong too.
-                    c = (_YAPS_AnchorVertex < 0 || _YAPS_AnchorVertex >= _YAPS_VertexCount)
+                    c = (_YAPS_AnchorVertex < _YAPS_BakeFirst
+                         || _YAPS_AnchorVertex >= _YAPS_BakeFirst + _YAPS_VertexCount)
                         ? YAPS_BAD : YAPS_GOOD;
                 }
                 else if (cell == 8)

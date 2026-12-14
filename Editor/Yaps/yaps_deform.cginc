@@ -108,11 +108,12 @@ inline float3 YapsReadFloat3(uint index)
     return float3(YapsReadFloat(index), YapsReadFloat(index + 1), YapsReadFloat(index + 2));
 }
 
-YapsVertex YapsReadBaked(uint vertexId)
+// bakeIndex: the vertex's place in the bake, its mesh id less _YAPS_BakeFirst.
+YapsVertex YapsReadBaked(uint bakeIndex)
 {
     YapsVertex baked;
     // One header float, then ten per vertex.
-    uint at = 1 + vertexId * 10;
+    uint at = 1 + bakeIndex * 10;
     baked.position = 0;
     baked.normal = 0;
     baked.tangent = 0;
@@ -135,7 +136,7 @@ YapsVertex YapsReadBaked(uint vertexId)
         {
             weight = YapsShapeWeight(flip ^ (uint) s);
             if (abs(weight) <= 0.0001) continue;
-            at = block + (uint) s * total * 9 + vertexId * 9;
+            at = block + (uint) s * total * 9 + bakeIndex * 9;
         }
         baked.position += YapsReadFloat3(at) * weight;
         baked.normal += YapsReadFloat3(at + 3) * weight;
@@ -502,13 +503,33 @@ bool YapsCopyPath(inout YapsSocket socket, float3 root, float3 forward, float le
 
 // --- the deform ------------------------------------------------------
 
+// A vertex's entry in the bake; _YAPS_VertexCount or more when the bake does not hold it.
+// The bake holds the ids from _YAPS_BakeFirst on, and an id before it wraps past the count.
+// copy2: one of the second copy's vertices, which sit at the mesh's end with their entries
+// right after the range's, so the shift skips the ids between. Bounded above as well: the
+// readout's quads come after the copies.
+uint YapsBakeIndex(uint vertexId, out bool copy2)
+{
+    uint total = (uint) max(_YAPS_VertexCount, 0);
+    uint bakeIndex = vertexId - (uint) max(_YAPS_BakeFirst, 0);
+    copy2 = false;
+#ifdef YAPS_DUPLICATE
+    uint copyStart = (uint) max(_YAPS_CopyStart, 0);
+    uint shift = (uint) max(_YAPS_CopyShift, 0);
+    if (copyStart > 0 && vertexId + shift >= copyStart)
+    {
+        copy2 = vertexId >= copyStart && bakeIndex - shift < total;
+        bakeIndex = copy2 ? bakeIndex - shift : total;
+    }
+#endif
+    return bakeIndex;
+}
+
 void YapsDeform(inout float3 position, inout float3 normal, inout float3 tangent, uint vertexId)
 {
-#ifdef YAPS_DUPLICATE
-    // Bounded above as well: the readout's quads come after the copies.
-    bool copy2 = _YAPS_CopyStart > 0 && vertexId >= (uint) _YAPS_CopyStart
-              && vertexId < (uint) max(_YAPS_VertexCount, 0);
-#endif
+    uint total = (uint) max(_YAPS_VertexCount, 0);
+    bool copy2;
+    uint bakeIndex = YapsBakeIndex(vertexId, copy2);
     // Off is identity: answer before reading (socket materials carry the plug half off
     // over active vertices). Debug views still answer.
 #ifdef YAPS_DUPLICATE
@@ -516,9 +537,9 @@ void YapsDeform(inout float3 position, inout float3 normal, inout float3 tangent
     if (copy2 && YAPS_ENABLED < 1) { YapsCopyHide(position, normal, tangent); return; }
 #endif
     if (YAPS_ENABLED <= 0 && _YAPS_Debug < 0.5) return;
-    if (vertexId >= (uint) max(_YAPS_VertexCount, 0)) return;
+    if (bakeIndex >= total) return;
 
-    YapsVertex baked = YapsReadBaked(vertexId);
+    YapsVertex baked = YapsReadBaked(bakeIndex);
 #ifdef YAPS_DUPLICATE
     // Inactive copy vertices wait for the copy's answer, or one stayed while the
     // copy hid: a triangle from base to eye.

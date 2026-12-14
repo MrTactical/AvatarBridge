@@ -157,6 +157,7 @@ namespace AvatarBridge
         [Header(YAPS)]
         _YAPS_Bake (""YAPS baked data"", 2D) = ""black"" {}
         _YAPS_VertexCount (""YAPS vertex count"", Float) = 0
+        _YAPS_BakeFirst (""YAPS bake's first vertex"", Float) = 0
         _YAPS_Enabled (""YAPS enabled"", Range(0,1)) = 1
         _YAPS_Length (""YAPS plug length"", Float) = 1
         _YAPS_Overrun (""YAPS allow overrun"", Range(0,1)) = 1
@@ -170,6 +171,7 @@ namespace AvatarBridge
         _YAPS_BakeSkinScale (""YAPS bake skin scale"", Float) = 0
         _YAPS_PortalSpan (""YAPS portal band (-1 too coarse)"", Float) = 0
         _YAPS_CopyStart (""YAPS second copy's first vertex"", Float) = 0
+        _YAPS_CopyShift (""YAPS ids skipped before the copy"", Float) = 0
         _YAPS_FrameFromVertex (""YAPS frame from vertex"", Range(0,1)) = 0
         _YAPS_SocketPos (""YAPS socket position"", Vector) = (0,0,0,0)
         _YAPS_SocketForward (""YAPS socket forward"", Vector) = (0,0,0,0)

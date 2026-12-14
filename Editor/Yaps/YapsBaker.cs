@@ -28,7 +28,13 @@ namespace AvatarBridge
         public class Result
         {
             public Texture2D Bake;
+            // Entries in the bake: the ids from First on that the shader reads, then
+            // any second copy's. Not the mesh's count; MeshVertexCount is that.
             public int VertexCount;
+            public int First;
+            public int MeshVertexCount;
+            // Mesh ids between the range's end and a second copy, which the bake skips.
+            public int CopyShift;
             public float Length;        // plug-local, along +Z
             public float Radius;        // plug-local, the widest shaft vertex off the axis
             public bool FromSkinnedMesh;
@@ -47,6 +53,9 @@ namespace AvatarBridge
             // The material starts there; an animation overrides it.
             public float[] ShapeWeights;
             public List<string> MovingShapes = new List<string>();   // every shape that moves the plug
+            // Shapes that move the plug and stay out of the bake: nothing animates them, or a
+            // listed name moves none of it. Held ones are folded into the rest pose.
+            public List<string> LeftOut = new List<string>();
 
             // The frame the deform works in, world space at bake time. Not
             // the plug object's transform; anything measuring the plug uses this.
@@ -64,6 +73,49 @@ namespace AvatarBridge
             // The bake's floats as written, only when asked for: the second
             // copy extends them, and the saved texture is no longer readable.
             public float[] Pixels;
+        }
+
+        // The shapes that move a skinned plug's own vertices, scored as the bake scores them,
+        // for the inspector's list. Per mesh and root, as a face mesh can hold hundreds.
+        static readonly Dictionary<(int, int, int), List<string>> MovingCache = new Dictionary<(int, int, int), List<string>>();
+
+        public static List<string> MovingShapes(SkinnedMeshRenderer skin, Transform root)
+        {
+            var mesh = skin != null ? skin.sharedMesh : null;
+            if (mesh == null || root == null || skin.bones == null || skin.bones.Length == 0) return new List<string>();
+            var key = (mesh.GetInstanceID(), root.GetInstanceID(), mesh.blendShapeCount);
+            if (MovingCache.TryGetValue(key, out var known)) return known;
+            var chain = BonesUnder(skin.bones, root);
+            var weights = mesh.boneWeights;
+            int n = mesh.vertexCount;
+            var on = new bool[n];
+            for (int i = 0; i < n && i < weights.Length; i++) on[i] = WeightOnPlug(weights[i], chain) > 0.5f;
+            var dp = new Vector3[n];
+            var dn = new Vector3[n];
+            var dt = new Vector3[n];
+            var moving = new List<string>();
+            for (int s = 0; s < mesh.blendShapeCount; s++)
+            {
+                mesh.GetBlendShapeFrameVertices(s, mesh.GetBlendShapeFrameCount(s) - 1, dp, dn, dt);
+                float moved = 0f;
+                for (int i = 0; i < n; i++) if (on[i]) moved += dp[i].sqrMagnitude;
+                if (moved > 1e-8f) moving.Add(mesh.GetBlendShapeName(s));
+            }
+            MovingCache[key] = moving;
+            return moving;
+        }
+
+        // Why shapes that move the plug are not in its bake. named: the plug's own list chose.
+        public static string LeftOutNote(string mesh, IList<string> names, bool named)
+        {
+            string list = string.Join(", ", names.Take(8)) + (names.Count > 8 ? ", …" : "");
+            string them = names.Count == 1 ? "it" : "them";
+            return named
+                ? $"{list} on the plug's Shapes list {(names.Count == 1 ? "moves" : "move")} none of the plug on \"{mesh}\", " +
+                  $"so the bake leaves {them} out."
+                : $"{BridgeElements.Count(names.Count, "shape moves", "shapes move")} the plug on \"{mesh}\" but no animation " +
+                  $"drives {them}, so the bake leaves {them} out ({list}). One held at a weight stays in the plug's rest " +
+                  "shape. To follow one, add it to the plug's Shapes list and bake again.";
         }
 
         // Past this a band is a fifth of the plug: so much of it collapses
@@ -86,11 +138,15 @@ namespace AvatarBridge
         // that move it most. objectFrame: a socket's shader adds the shape
         // deltas in the mesh's own frame, so a socket bake stays in it.
         // sizeScale: the largest a size animation makes the plug (LargestSize),
-        // so its culling box holds it at that size.
+        // so its culling box holds it at that size. slots: the submeshes that wear
+        // the bake when not every one the plug reaches does (an author's chosen
+        // slot), so vertices nothing draws with the deform stay out of it. fedShapes:
+        // the shapes something can feed the material (an animation), the only ones a
+        // plug bakes when it names none; null takes the ones that move it most.
         public static Result Bake(Renderer renderer, Transform plugRoot, string outputDir,
             BridgeReport report, out string failure, IList<string> wantedShapes = null,
             bool objectFrame = false, bool flipAxis = false, Result shareFrameWith = null,
-            float sizeScale = 1f, bool keepPixels = false)
+            float sizeScale = 1f, bool keepPixels = false, IList<int> slots = null, ISet<string> fedShapes = null)
         {
             failure = null;
             if (renderer == null || plugRoot == null)
@@ -203,8 +259,11 @@ namespace AvatarBridge
             int active = 0;
             var skinScales = new List<float>();
 
+            var drawn = DrawnBy(mesh, slots);
+
             // The readout's anchor. A blended vertex recovers a blended frame,
             // so the lowest one wholly on one bone, else the most wholly owned.
+            // Only a drawn vertex: the readout reads it from the bake.
             var boneWeights = staticMesh ? null : mesh.boneWeights;
             int anchor = -1;
             float anchorScore = -1f;
@@ -229,7 +288,7 @@ namespace AvatarBridge
                     }
 
                     // Behind the base is not the shaft; the shader reads it inactive.
-                    if (positions[i].z >= 0f)
+                    if (positions[i].z >= 0f && (drawn == null || drawn[i]))
                     {
                         float single = boneWeights != null && boneWeights.Length > i ? boneWeights[i].weight0 : 1f;
                         bool solid = activeWeights[i] > 0.999f && single > 0.999f;
@@ -284,7 +343,7 @@ namespace AvatarBridge
             // The mesh reaching the vertex shader has blendshapes applied and
             // the bake is the rest pose; the deltas let the shader rebuild it.
             var shapes = CaptureShapes(mesh, skin, toPlug, activeWeights, placements, out var shapeNames,
-                out var movingShapes, wantedShapes);
+                out var movingShapes, wantedShapes, objectFrame ? null : fedShapes, !objectFrame, out var leftOut);
 
             // Shape offsets are at bake size, vertices at live size; the skin
             // scale lets the shader carry them across.
@@ -307,7 +366,20 @@ namespace AvatarBridge
                 }
             }
 
-            var texture = WriteTexture(positions, normals, tangents, activeWeights, count, shapes, out var pixels);
+            // Only the ids the shader reads: those that bend for a plug, those a stage moves
+            // for a socket. Any weight at all, as the shader skips only an active 0.
+            int first = -1, last = -1;
+            for (int i = 0; i < count; i++)
+            {
+                if (drawn != null && !drawn[i]) continue;
+                bool read = objectFrame ? shapes.Any(block => Moves(block, i)) : activeWeights[i] > 0f;
+                if (!read) continue;
+                if (first < 0) first = i;
+                last = i;
+            }
+            if (first < 0) { first = 0; last = count - 1; }
+            int entries = last - first + 1;
+            var texture = WriteTexture(positions, normals, tangents, activeWeights, first, entries, shapes, out var pixels);
             Directory.CreateDirectory(outputDir);
             // Named for the plug, never numbered: a unique path left ten MB per
             // reconvert. The parent is in the name because same-named meshes
@@ -367,12 +439,17 @@ namespace AvatarBridge
                     ? "Each vertex is stored in the object's own frame, base at the origin, shaft along +Z."
                     : "Each vertex is stored in the plug root's own frame, with its skin weight on " +
                       "the plug's bone chain as the blend weight, so the base feathers into the body " +
-                      "instead of shearing off."));
+                      "instead of shearing off.") +
+                // Only the part that bends: a plug on a big shared mesh carried all of it.
+                $" The bake holds {(entries < count ? $"vertices {first} to {last} of the mesh" : "the whole mesh")} " +
+                $"and {BridgeElements.Count(shapes.Count, "shape", "shapes")}: {texture.width * texture.height * 4 / 1024f:0.#} KB.");
 
             return new Result
             {
                 Bake = texture,
-                VertexCount = count,
+                VertexCount = entries,
+                First = first,
+                MeshVertexCount = count,
                 Length = length,
                 Radius = Mathf.Sqrt(radius),
                 FromSkinnedMesh = !staticMesh,
@@ -382,6 +459,7 @@ namespace AvatarBridge
                 Shapes = shapeNames,
                 ShapeWeights = heldWeights,
                 MovingShapes = movingShapes,
+                LeftOut = leftOut,
                 Origin = origin,
                 Rotation = rotation,
                 AnchorVertex = anchor,
@@ -570,6 +648,14 @@ namespace AvatarBridge
             }
             target.SetTexture("_YAPS_Bake", result.Bake);
             target.SetFloat("_YAPS_VertexCount", result.VertexCount);
+            target.SetFloat("_YAPS_BakeFirst", result.First);
+            target.SetFloat("_YAPS_CopyShift", result.CopyShift);
+            // A shader from before ranges reads the bake from id 0 and would tear the mesh.
+            if (!target.HasProperty("_YAPS_BakeFirst") && (result.First != 0 || result.CopyShift != 0))
+            {
+                target.SetFloat("_YAPS_Enabled", 0f);
+                Debug.LogWarning($"[YAPS] \"{target.name}\" wears a shader from before this bake's format, so its plug is off. Bake again.");
+            }
             target.SetFloat("_YAPS_Length", result.Length);
             target.SetFloat("_YAPS_BakeScale", 1f);   // the rest pose; a size animation drives these
             target.SetFloat("_YAPS_BakeGirth", 1f);
@@ -928,12 +1014,16 @@ namespace AvatarBridge
         // One entry per shape that moves the plug: delta position, normal and
         // tangent per vertex, in the plug frame. Shapes that leave it alone are
         // skipped, never stored as zeros.
+        // fed: for a plug naming none, the shapes something can feed; the rest that move it
+        // are left out. plug: a named shape that moves none of the plug is left out too,
+        // where a socket's stage is kept whatever it moves.
         static List<Vector3[]> CaptureShapes(Mesh mesh, SkinnedMeshRenderer skin, Matrix4x4 toPlug,
             List<float> active, List<Matrix4x4> placements, out List<string> names,
-            out List<string> movers, IList<string> wanted = null)
+            out List<string> movers, IList<string> wanted, ISet<string> fed, bool plug, out List<string> leftOut)
         {
             names = new List<string>();
             movers = new List<string>();
+            leftOut = new List<string>();
             var captured = new List<Vector3[]>();
             if (mesh.blendShapeCount == 0)
             {
@@ -948,18 +1038,36 @@ namespace AvatarBridge
             var restT = mesh.tangents;
             var scored = new List<(float moved, int index)>();
 
+            // How far a shape moves the plug's own vertices.
+            float Moved(int s)
+            {
+                mesh.GetBlendShapeFrameVertices(s, mesh.GetBlendShapeFrameCount(s) - 1, deltaP, deltaN, deltaT);
+                float moved = 0f;
+                for (int i = 0; i < count && i < active.Count; i++)
+                    if (active[i] > 0.5f) moved += deltaP[i].sqrMagnitude;
+                return moved;
+            }
+
             // Named shapes, in the order given: a socket's stages are the author's
             // choice, entry first. Names the mesh does not have are skipped.
             if (wanted != null)
             {
+                // Every shape that moves a plug, so an animated one left off its list is named.
+                if (plug)
+                    for (int s = 0; s < mesh.blendShapeCount; s++)
+                        if (Moved(s) > 1e-8f) movers.Add(mesh.GetBlendShapeName(s));
                 var picked = new List<(float, int)>();
                 foreach (string name in wanted)
                 {
                     int index = string.IsNullOrEmpty(name) ? -1 : mesh.GetBlendShapeIndex(name);
-                    if (index >= 0 && !picked.Any(p => p.Item2 == index) && picked.Count < MaxShapes)
+                    if (index < 0 || picked.Any(p => p.Item2 == index) || picked.Count >= MaxShapes) continue;
+                    // Baked, it would cost a block of zeros and a slot.
+                    if (plug && !movers.Contains(name))
                     {
-                        picked.Add((1f, index));
+                        leftOut.Add(name);
+                        continue;
                     }
+                    picked.Add((1f, index));
                 }
                 foreach (var (_, index) in picked)
                 {
@@ -983,21 +1091,17 @@ namespace AvatarBridge
             {
                 // The last frame is the shape at full weight, which is the
                 // one a slider drives toward.
-                int frames = mesh.GetBlendShapeFrameCount(s);
-                mesh.GetBlendShapeFrameVertices(s, frames - 1, deltaP, deltaN, deltaT);
-                float moved = 0f;
-                for (int i = 0; i < count && i < active.Count; i++)
+                float moved = Moved(s);
+                if (moved <= 1e-8f) continue;
+                string name = mesh.GetBlendShapeName(s);
+                movers.Add(name);
+                // Nothing can feed the material its weight, so a block for it is never read.
+                if (fed != null && !fed.Contains(name))
                 {
-                    if (active[i] > 0.5f)
-                    {
-                        moved += deltaP[i].sqrMagnitude;
-                    }
+                    leftOut.Add(name);
+                    continue;
                 }
-                if (moved > 1e-8f)
-                {
-                    scored.Add((moved, s));
-                    movers.Add(mesh.GetBlendShapeName(s));
-                }
+                scored.Add((moved, s));
             }
 
             // Select by movement, emit in mesh order. A socket stages its
@@ -1162,18 +1266,18 @@ namespace AvatarBridge
 
         // --- the texture ----------------------------------------------
 
+        // Vertices first to first + count - 1 only, the ids the shader reads.
         static Texture2D WriteTexture(Vector3[] positions, Vector3[] normals, Vector3[] tangents,
-            List<float> active, int count, List<Vector3[]> shapes, out float[] pixels)
+            List<float> active, int first, int count, List<Vector3[]> shapes, out float[] pixels)
         {
             int floats = 1 + count * FloatsPerVertex + shapes.Count * count * FloatsPerShapeVertex;
-            int height = Mathf.Max(1, Mathf.CeilToInt((float) floats / TextureWidth));
             // One float per RGBA32 pixel, uploaded as raw bytes: red is the
             // least significant byte, as the shader reads it.
-            pixels = new float[TextureWidth * height];
+            pixels = new float[Texels(floats, out int width)];
 
             int at = 0;
             Write(pixels, ref at, 0f);   // header
-            for (int i = 0; i < count; i++)
+            for (int i = first; i < first + count; i++)
             {
                 Write(pixels, ref at, positions[i].x);
                 Write(pixels, ref at, positions[i].y);
@@ -1192,7 +1296,7 @@ namespace AvatarBridge
             // count has to be on the material.
             foreach (var block in shapes)
             {
-                for (int i = 0; i < count; i++)
+                for (int i = first; i < first + count; i++)
                 {
                     for (int part = 0; part < 3; part++)
                     {
@@ -1204,13 +1308,40 @@ namespace AvatarBridge
                 }
             }
 
-            return BakeTexture(pixels);
+            return BakeTexture(pixels, width);
+        }
+
+        // Texels for this many floats, as few rows as 8192 wide allows and each row no wider
+        // than it needs: a whole row of 8192 left a small bake mostly empty. The shader reads
+        // the width from the texture.
+        internal static int Texels(int floats, out int width)
+        {
+            int height = Mathf.Max(1, (floats + TextureWidth - 1) / TextureWidth);
+            width = Mathf.Max(1, (floats + height - 1) / height);
+            return width * height;
+        }
+
+        // A vertex a shape moves at all, in position, normal or tangent.
+        static bool Moves(Vector3[] block, int i) =>
+            block[i * 3].sqrMagnitude > 0f || block[i * 3 + 1].sqrMagnitude > 0f || block[i * 3 + 2].sqrMagnitude > 0f;
+
+        // Which vertices the given submeshes draw; null for every vertex.
+        static bool[] DrawnBy(Mesh mesh, IList<int> slots)
+        {
+            if (slots == null || slots.Count == 0) return null;
+            var drawn = new bool[mesh.vertexCount];
+            foreach (int s in slots)
+            {
+                if (s < 0 || s >= mesh.subMeshCount) continue;
+                foreach (int v in mesh.GetIndices(s)) drawn[v] = true;
+            }
+            return drawn;
         }
 
         // Point filtering, no mips: floats are rebuilt from raw bytes.
-        internal static Texture2D BakeTexture(float[] pixels)
+        internal static Texture2D BakeTexture(float[] pixels, int width)
         {
-            var texture = new Texture2D(TextureWidth, pixels.Length / TextureWidth, TextureFormat.RGBA32, false, true)
+            var texture = new Texture2D(width, pixels.Length / width, TextureFormat.RGBA32, false, true)
             {
                 name = "YAPS Bake",
                 filterMode = FilterMode.Point,

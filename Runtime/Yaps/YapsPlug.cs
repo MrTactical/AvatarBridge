@@ -24,6 +24,16 @@ namespace AvatarBridge.Yaps
                  "conversion baked. A number bakes that slot alone, and a plug spanning several tears at the seam.")]
         public int materialSlot = -1;
 
+        [Tooltip("The blendshapes the bend follows, in this order, up to sixteen. Empty follows every shape " +
+                 "an animation drives that moves the plug. A shape the game moves itself (lip sync, blink, " +
+                 "face tracking) cannot be followed. Bake again after changing the list.")]
+        public List<string> followShapes = new List<string>();
+
+        [Tooltip("Lip sync moves the plug's viseme shapes while the wearer talks: a layer in the avatar's " +
+                 "controller copies ChilloutVR's loudest viseme onto them. Only on the mesh that carries the " +
+                 "visemes. Bake again after changing it.")]
+        public bool followLipSync;
+
         // Made by the converter. Its object is a marker under a bone, so a chain read
         // from it finds the wrong slots; a re-bake uses bakedSlots instead.
         [HideInInspector]
@@ -185,6 +195,12 @@ namespace AvatarBridge.Yaps
             // A plug can span meshes, so the slot number alone is ambiguous.
             // Empty means the plug's own renderer (older records).
             public Renderer renderer;
+
+            // The texture properties `was` had filled at the last bake. A re-bake keeps the
+            // copy, so a map the original gains later is carried over; one the copy had and
+            // lost by hand is not. mapsKnown false: a record from before this existed.
+            public List<string> maps = new List<string>();
+            public bool mapsKnown;
         }
 
         [HideInInspector]

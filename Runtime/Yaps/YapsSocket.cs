@@ -106,6 +106,12 @@ namespace AvatarBridge.Yaps
         [HideInInspector]
         public int bakedSlot = -1;
 
+        // The texture properties bakedFrom had filled at the last bake, as YapsPlug.BakedSlot.maps.
+        [HideInInspector]
+        public List<string> bakedMaps = new List<string>();
+        [HideInInspector]
+        public bool bakedMapsKnown;
+
         // Last build's layer and parameter names. They follow the bone, so a moved
         // socket needs the old names to clean up.
         [HideInInspector]
