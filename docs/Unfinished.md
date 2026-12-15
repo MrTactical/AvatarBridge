@@ -391,6 +391,13 @@ the old code), `DuplicateRoundTripTest` updated. Corpus (2026-12-15): all 41 plu
 counts unchanged; the 25 bakes it rewrote went from 47.8 to 18.5 MiB, nearly all from shapes, as
 the corpus plugs are mostly their own meshes (entries held fell 4%).
 
+Two real avatars re-baked (2026-12-15, editor and build checks only). One whose whole mesh is the
+plug, every shape slider-driven: 2.44 to 2.43 MiB, bends as before in the ghost probe (item 77 is
+the next shrink). One with a tongue plug and three meshes riding a second plug: the tongue 15.13 to
+0.10 MiB with one followed shape, the second plug 2.41 to 1.69 (16 shapes to 11), the riders 9.12
+to 7.81; the whole avatar's texture memory in the CCK 110 to 93 MiB. Both games' build checks
+passed.
+
 An independent review (two readers) then found, all fixed: a material whose shader could not be
 brought up to date was switched off by `Apply` and straight back on by the builder (and a socket's
 power likewise), so it tore; `CanRead` now asks the shader, as `HasProperty` answers yes for any

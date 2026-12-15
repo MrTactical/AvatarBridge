@@ -4,7 +4,7 @@
 // post effects read) draw where the visible pass does not?
 //
 //   -executeMethod AvatarBridge.Regression.PlugGhostProbe.Run
-//       [-ghostAvatar <converted prefab>] [-ghostOut <dir>]
+//       [-ghostAvatar <converted prefab>] [-ghostOut <dir>] [-ghostPlug <plug or mesh name>]
 //
 // A converted avatar's real plug on its real patched material, a socket off its
 // axis, resolved through the atlas only and through marker lights only. Per route:
@@ -77,7 +77,10 @@ namespace AvatarBridge.Regression
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var avatar = (GameObject) PrefabUtility.InstantiatePrefab(prefab);
             avatar.transform.position = Vector3.zero;
-            var plug = avatar.GetComponentsInChildren<YapsPlug>(true).FirstOrDefault(p => p.Target is SkinnedMeshRenderer);
+            // -ghostPlug picks a plug by its own or its mesh's name; the first skinned one otherwise.
+            string only = Arg("-ghostPlug");
+            var plug = avatar.GetComponentsInChildren<YapsPlug>(true).FirstOrDefault(p => p.Target is SkinnedMeshRenderer
+                && (only == null || p.name == only || p.Target.name == only));
             if (plug == null) throw new Exception("no skinned plug on " + path);
             var skin = (SkinnedMeshRenderer) plug.Target;
             for (var t = skin.transform; t != null; t = t.parent) t.gameObject.SetActive(true);
