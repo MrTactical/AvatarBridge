@@ -333,6 +333,45 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured
+The deform takes each vertex's skin scale (the avatar's size) from the live normal's length over
+the bake's. Skinning sums a shape's normal deltas without renormalising (measured: live normals
+0.44 to 1.90 long on a tongue plug at half weight), and a shape that turns a normal shortens it
+between its ends: half of a 90 degree turn leaves 0.71. That read as the avatar shrinking, so the
+vertex was placed short of its root and tore once the plug bent. Any plug shape driven to a partial
+weight, a slider or face tracking, does it; since 5.0.0. A mesh whose shape normal deltas do not
+keep a normal at length 1 tears even at full weight (found that way: 62 tongue vertices, 0.27 to
+2.0, a 435 mm shard in the bend probe).
+- **Fix (branch):** `YapsReadBaked` keeps the shape-summed normal's length and `YapsRecoverRoot`
+  divides it out of the skin scale, so only the ratio counts; `HoldShapes` sums held normals and
+  tangents without renormalising, as skinning does. Old bakes improve without a re-bake, except
+  where held shapes turn normals.
+- **Measure before merging:** `HeldShapeFrameProbe` prints the current formula and the divided one
+  side by side (`-yapsWeight` sets a shape on the renderer and its slot); a slider plug at 50 and
+  the tongue at 50, then the bend probe on a build with the fix, then FreshCompileTimeTest.
+- The socket deform (`yaps_socket.cginc`) scales offsets by the live normal's length the same way;
+  check it with a socket stage at partial weight.
+
+### 78. Follow a shape's in-between frames. 2026-12-15. QUEUED, not started (Joe decides when)
+A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
+`HoldShapes` alike. Unity blends a shape with in-between frames between the two frames either side
+of its weight, so at any other weight the bake and the mesh disagree and the plug bends round the
+wrong place. Measured on a tongue plug whose out shape has frames at 35, 60 and 100, at weight 50:
+the bake moved each vertex 1.6 times as far as Unity did, and the recovered roots sat a median 28 mm
+off (worst 253 mm), a tear once it bends. Face tracking sits at partial weights most of the time.
+A held shape between two frames is folded in wrong the same way.
+- **Idea:** bake every frame as its own block with its frame weight, and in the shader take the
+  pair either side of the slot's weight, as Unity does (below the first frame, the first scaled
+  from 0). At most two blocks read per shape, so it shares item 77's loop; build them together.
+- **Until then, without a YAPS change:** split the frames into separate shapes and stage them in a
+  1D blend tree with children at the frame weights. Each child sets one shape to 100, so the tree's
+  straight-line blending gives Unity's tent per shape, and the plug follows all of them. Not for a
+  shape the game's own face tracking writes: the split takes the shape off it, so remote viewers see
+  it only if the animator parameter reaches them. That case is why the shader route is the fix.
+- **Cheap first step:** the bake report names a baked or held shape that has in-between frames.
+- **Cost:** a change to the YAPS include (FreshCompileTimeTest, the body compile budget); old bakes
+  read as before.
+
 ### 77. Bake each shape only where it moves. Joe, 2026-12-15. QUEUED, not started
 A bake stores every baked shape for every vertex in its range, 9 floats each, even where the shape
 moves nothing. A plush avatar's plug tested on 5.1.0 shows the cost: the whole mesh is the plug

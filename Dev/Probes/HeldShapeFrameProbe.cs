@@ -8,7 +8,8 @@
 // A vertex with no basis is not deformed at all and stays where it is.
 //
 // Run: -executeMethod AvatarBridge.Regression.HeldShapeFrameProbe.Run -yapsAvatar <prefab path>
-//      [-yapsPlug <plug or mesh name>]
+//      [-yapsPlug <plug or mesh name>] [-yapsWeight "Shape=50,Other=20"]
+// -yapsWeight sets the renderer and the bake's slot alike, the slot on an unsaved copy.
 // Twice: as shipped, then with every shape released on both sides. With
 // -rebake, baked again by this build and measured a third time.
 #if CVR_CCK_EXISTS
@@ -43,6 +44,7 @@ namespace AvatarBridge.Regression
                         && x.GetTexture("_YAPS_Bake") is Texture2D && x.GetFloat("_YAPS_VertexCount") > 0);
                     if (m == null) continue;
                     for (var t = r.transform; t != null; t = t.parent) t.gameObject.SetActive(true);
+                    if (Arg("-yapsWeight") != null) m = Weigh(r, m, plugs.FirstOrDefault(p => p.Target == r), Arg("-yapsWeight"));
                     r.enabled = true;
                     Log($"renderer {r.name}, material {m.name}, {r.sharedMesh.blendShapeCount} shape(s) on the mesh");
                     Measure(r, m, "as shipped", false);
@@ -141,6 +143,10 @@ namespace AvatarBridge.Regression
 
             int n = mesh.vertexCount;
             var roots = new Vector3[n];
+            // The same with the bake's shape-blended normal length divided out of the skin
+            // scale: a shape that turns a normal shortens it between its ends, live and
+            // baked alike, so only the ratio is skin.
+            var roots2 = new Vector3[n];
             var ok = new bool[n];
             var skinScale = new float[n];
             var zFrac = new float[n];
@@ -181,16 +187,17 @@ namespace AvatarBridge.Regression
                     continue;
                 }
                 // The shader's skin scale: the live normal's length over the bake's.
-                float k = 1f;
+                float k = 1f, k2 = 1f;
                 if (skinAtBake > 0)
                 {
                     var boned = Vector3.Scale(a1, new Vector3(girth, girth, scale));
                     k = sn[v].magnitude / Mathf.Max(skinAtBake * boned.magnitude, 1e-6f);
-                    bp *= k;
+                    k2 = k / Mathf.Max(bn.magnitude, 1e-6f);
                 }
                 skinScale[v] = k;
                 var c = new Vector3(Vector3.Dot(a1, bp), Vector3.Dot(a2, bp), Vector3.Dot(a3, bp));
-                roots[v] = sp[v] - (b1 * c.x + b2 * c.y + b3 * c.z);
+                roots[v] = sp[v] - (b1 * c.x + b2 * c.y + b3 * c.z) * k;
+                roots2[v] = sp[v] - (b1 * c.x + b2 * c.y + b3 * c.z) * k2;
                 ok[v] = true;
             }
             Log($"  {label}: skipped {outside} outside the bake's ids, {inactive} inactive, {behind} behind the base, " +
@@ -203,6 +210,13 @@ namespace AvatarBridge.Regression
             if (basis.Count == 0) { Log($"  {label}: no vertex recovered a frame"); Restore(r, held); return; }
             var reference = new Vector3(Median(basis.Select(v => roots[v].x)), Median(basis.Select(v => roots[v].y)), Median(basis.Select(v => roots[v].z)));
             float Dev(int v) => (roots[v] - reference).magnitude * 1000f;
+            var reference2 = new Vector3(Median(basis.Select(v => roots2[v].x)), Median(basis.Select(v => roots2[v].y)), Median(basis.Select(v => roots2[v].z)));
+            float Dev2(int v) => (roots2[v] - reference2).magnitude * 1000f;
+            string Fixed(IEnumerable<int> vs)
+            {
+                var d2 = vs.Select(Dev2).OrderBy(x => x).ToList();
+                return $"normal length divided out: median {Pct(d2, 0.5f):0.0} mm, 90% {Pct(d2, 0.9f):0.0} mm, max {d2.LastOrDefault():0.0} mm, past 5 mm {d2.Count(x => x > 5f)}";
+            }
             var cleanDev = clean.Select(Dev).OrderBy(d => d).ToList();
             Log($"  {label}: reference from {(basis == clean ? "untouched" : "every")} vertex ({basis.Count}); untouched {clean.Count}, " +
                 $"root spread median {Pct(cleanDev, 0.5f):0.00} mm, 99% {Pct(cleanDev, 0.99f):0.00} mm, max {cleanDev.LastOrDefault():0.00} mm");
@@ -210,7 +224,7 @@ namespace AvatarBridge.Regression
             foreach (var g in groups.OrderByDescending(g => g.Count()))
             {
                 var d = g.Select(Dev).OrderBy(x => x).ToList();
-                Log($"    moved by {g.Key}: {d.Count} vertices, root off median {Pct(d, 0.5f):0.0} mm, 90% {Pct(d, 0.9f):0.0} mm, max {d.Last():0.0} mm, past 5 mm {d.Count(x => x > 5f)}");
+                Log($"    moved by {g.Key}: {d.Count} vertices, root off median {Pct(d, 0.5f):0.0} mm, 90% {Pct(d, 0.9f):0.0} mm, max {d.Last():0.0} mm, past 5 mm {d.Count(x => x > 5f)}; {Fixed(g)}");
             }
 
             // Along the shaft: a tip that tears shows as its own band.
@@ -220,7 +234,7 @@ namespace AvatarBridge.Regression
                 var k = band.Select(v => skinScale[v]).OrderBy(x => x).ToList();
                 Log($"    shaft {band.Key * 10}-{band.Key * 10 + 10}%: {d.Count} vertices, root off median {Pct(d, 0.5f):0.0} mm, 90% {Pct(d, 0.9f):0.0} mm, " +
                     $"max {d.Last():0.0} mm, past 5 mm {d.Count(x => x > 5f)}; skin scale median {Pct(k, 0.5f):0.000} ({k.First():0.000} to {k.Last():0.000}); " +
-                    $"active below 1: {band.Count(v => activeOf[v] < 0.999f)}");
+                    $"active below 1: {band.Count(v => activeOf[v] < 0.999f)}; {Fixed(band)}");
             }
 
             // The worst, with what holds them.
@@ -252,6 +266,31 @@ namespace AvatarBridge.Regression
                     string.Join(", ", byBone.OrderByDescending(x => x.Value).Take(8).Select(x => $"{x.Key} {x.Value:0.0}")));
             }
             Restore(r, held);
+        }
+
+        static Material Weigh(SkinnedMeshRenderer r, Material m, AvatarBridge.Yaps.YapsPlug plug, string set)
+        {
+            var copy = new Material(m) { name = m.name + " (weighed)" };
+            bool lane2 = copy.HasProperty("_YAPS_PlugLane") && copy.GetFloat("_YAPS_PlugLane") > 0.5f;
+            var packs = new[] { "_YAPS_ShapeWeights", "_YAPS_ShapeWeights2", "_YAPS_ShapeWeights3", "_YAPS_ShapeWeights4" };
+            foreach (var pair in set.Split(','))
+            {
+                var kv = pair.Split('=');
+                string name = kv[0].Trim();
+                float weight = float.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
+                int index = r.sharedMesh.GetBlendShapeIndex(name);
+                if (index < 0) throw new Exception("no shape " + name + " on " + r.name);
+                r.SetBlendShapeWeight(index, weight);
+                int slot = plug != null ? plug.bakedShapes.IndexOf(name) : -1;
+                if (slot < 0) { Log($"{name} at {weight} on the renderer; the bake does not hold it"); continue; }
+                int k = lane2 ? 15 ^ slot : slot;
+                var v = copy.GetVector(packs[k / 4]);
+                v[k % 4] = weight * 0.01f;
+                copy.SetVector(packs[k / 4], v);
+                Log($"{name} at {weight} on the renderer and bake slot {slot}");
+            }
+            r.sharedMaterials = r.sharedMaterials.Select(x => x == m ? copy : x).ToArray();
+            return copy;
         }
 
         static void Restore(SkinnedMeshRenderer r, float[] held)
