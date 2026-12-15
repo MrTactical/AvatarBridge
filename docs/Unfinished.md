@@ -351,6 +351,10 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   the tongue at 50, then the bend probe on a build with the fix, then FreshCompileTimeTest.
 - The socket deform (`yaps_socket.cginc`) scales offsets by the live normal's length the same way;
   check it with a socket stage at partial weight.
+- A REST normal off unit length leaks through the draft too: the bake stores rest normals at unit
+  length, so a mesh normal 10% long places its vertex 10% far. Storing rest normal and deltas at
+  their own length over the bake's median skin scale (one divisor, not each rest length) would
+  make the skin scale exact per vertex and cover both.
 
 ### 78. Follow a shape's in-between frames. 2026-12-15. QUEUED, not started (Joe decides when)
 A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
