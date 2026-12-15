@@ -43,6 +43,9 @@ struct YapsVertex
     float3 normal;
     float3 tangent;
     float active;
+    // The normal's length with its shapes summed, before normalising. Skinning sums
+    // the same deltas without renormalising, so the live length carries it too.
+    float normalLength;
 };
 
 // --- small helpers ---------------------------------------------------
@@ -144,6 +147,7 @@ YapsVertex YapsReadBaked(uint bakeIndex)
     }
 
     // Baked vectors carry the plug's scale (0.38 to 30 seen); only direction matters.
+    baked.normalLength = length(baked.normal);
     baked.normal = YapsSafeNormalize(baked.normal, float3(0, 0, 1));
     baked.tangent = YapsSafeNormalize(baked.tangent, float3(1, 0, 0));
 
@@ -236,11 +240,15 @@ YapsRoot YapsRecoverRoot(inout YapsVertex baked, float3 position, float3 normal,
         {
             // Avatar scale, invisible in a skinned mesh's matrix: skinning scales the
             // normal without renormalising (measured), so its length over the bake's,
-            // less bone scale, is the root's scale. 0 on old bakes: baked size.
+            // less bone scale, is the root's scale. 0 on old bakes: baked size. Less the
+            // shapes' own share too: a shape that turns a normal shortens it between its
+            // ends (0.71 at half of a 90 degree turn), which read as the avatar shrinking
+            // and placed the vertex short, a tear once it bent.
             if (_YAPS_BakeSkinScale > 0)
             {
                 float3 boned = basis.a1 * float3(max(bakeGirth, 0.0001), max(bakeGirth, 0.0001), max(bakeScale, 0.0001));
-                skinScale = length(normal) / max(_YAPS_BakeSkinScale * length(boned), 1e-6);
+                float shaped = baked.normalLength > 1e-4 ? baked.normalLength : 1;
+                skinScale = length(normal) / max(_YAPS_BakeSkinScale * length(boned) * shaped, 1e-6);
                 baked.position *= skinScale;
             }
             rootLocal = position - YapsRotate(basis, baked.position);

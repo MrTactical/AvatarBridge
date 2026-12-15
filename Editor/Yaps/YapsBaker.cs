@@ -1233,8 +1233,11 @@ namespace AvatarBridge
                 {
                     var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
                     positions[i] += toPlug.MultiplyVector(place.MultiplyVector(dp[i])) * w;
-                    normals[i] = (normals[i] + DirectionDelta(toPlug, place, RestNormal(restN, i), dn[i]) * w).normalized;
-                    tangents[i] = (tangents[i] + DirectionDelta(toPlug, place, RestTangent(restT, i), dt[i]) * w).normalized;
+                    // Summed, never renormalised, as skinning sums them: the shader divides the
+                    // live normal's length by this one's for skin scale, and takes direction
+                    // from the whole sum once baked shapes join it.
+                    normals[i] += DirectionDelta(toPlug, place, RestNormal(restN, i), dn[i]) * w;
+                    tangents[i] += DirectionDelta(toPlug, place, RestTangent(restT, i), dt[i]) * w;
                 }
             }
             return held;
