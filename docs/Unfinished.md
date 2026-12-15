@@ -368,7 +368,9 @@ vertices on a 25,737-vertex body, and only one of its 16 shapes was ever fed.
 
 Tests: `BakeRangeTest` (a ranged bake draws where a whole-mesh bake does, 0 um; the index probe
 for the copy), `PlugShapeChoiceTest` (Run, RunUi, RunLipSync), `RebakeCarriesMapsTest` (failed on
-the old code), `DuplicateRoundTripTest` updated.
+the old code), `DuplicateRoundTripTest` updated. Corpus (2026-12-15): all 41 plugs still bake, error
+counts unchanged; the 25 bakes it rewrote went from 47.8 to 18.5 MiB, nearly all from shapes, as
+the corpus plugs are mostly their own meshes (entries held fell 4%).
 
 An independent review (two readers) then found, all fixed: a material whose shader could not be
 brought up to date was switched off by `Apply` and straight back on by the builder (and a socket's
