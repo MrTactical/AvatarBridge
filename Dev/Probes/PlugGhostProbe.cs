@@ -103,7 +103,9 @@ namespace AvatarBridge.Regression
             foreach (var s in avatar.GetComponentsInChildren<YapsSocket>(true)) s.gameObject.SetActive(false);
             float length = skin.sharedMaterials.Where(m => m != null && m.HasProperty("_YAPS_Length"))
                 .Select(m => m.GetFloat("_YAPS_Length")).DefaultIfEmpty(0f).Max();
-            var marker = avatar.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "YAPS Markers") ?? plug.transform;
+            // This plug's own markers first: an avatar with several plugs has one set each.
+            var marker = plug.transform.Find("YAPS Markers")
+                ?? avatar.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "YAPS Markers") ?? plug.transform;
             Vector3 root = marker.position, fwd = marker.forward, up = marker.up;
             var side = Vector3.Cross(fwd, up).normalized;
             Log($"avatar {path}; plug \"{skin.name}\" on {string.Join(", ", skin.sharedMaterials.Where(m => m != null).Select(m => m.shader.name).Distinct())}; length {length:0.000} m");
@@ -300,6 +302,7 @@ namespace AvatarBridge.Regression
                 {
                     string stem = Path.Combine(outDir, name.Replace(' ', '-'));
                     Png(stem + "-alone.png", alone.c, alone.d, casterMask);
+                    Png(stem + "-straight.png", straight.c, straight.d, new bool[mc.Length]);
                     Png(stem + "-body.png", withPlug.c, withPlug.d, ghostMask);
                     Pair(stem + "-shadow.png", shBent, shStraight);
                 }

@@ -1,11 +1,14 @@
 // The per-vertex frame, recovered on the CPU exactly as the deform does it:
 // each vertex's baked position, normal and tangent plus every baked shape
-// at the material's weight, against the same vertex skinned by Unity with
-// the renderer's own blendshape weights. A plug that holds together
-// recovers one root for every vertex; a vertex whose root lands elsewhere
-// is bent round the wrong place, which is a tear.
+// at the material's weight, against the same vertex as Unity skinned it on
+// the GPU with the renderer's own blendshape weights. A plug that holds
+// together recovers one root and one skin scale for every vertex; a vertex
+// whose root lands elsewhere is bent round the wrong place. Straight it is
+// rebuilt exactly whatever its root, so the tear shows only once it bends.
+// A vertex with no basis is not deformed at all and stays where it is.
 //
 // Run: -executeMethod AvatarBridge.Regression.HeldShapeFrameProbe.Run -yapsAvatar <prefab path>
+//      [-yapsPlug <plug or mesh name>]
 // Twice: as shipped, then with every shape released on both sides. With
 // -rebake, baked again by this build and measured a third time.
 #if CVR_CCK_EXISTS
@@ -15,6 +18,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace AvatarBridge.Regression
 {
@@ -29,11 +33,17 @@ namespace AvatarBridge.Regression
                 if (prefab == null) throw new Exception("no prefab at " + path);
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var go = (GameObject) PrefabUtility.InstantiatePrefab(prefab);
+                go.transform.position = Vector3.zero;
+                string only = Arg("-yapsPlug");
+                var plugs = go.GetComponentsInChildren<AvatarBridge.Yaps.YapsPlug>(true);
                 foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
+                    if (only != null && r.name != only && !plugs.Any(p => p.name == only && p.Target == r)) continue;
                     var m = r.sharedMaterials.FirstOrDefault(x => x != null && x.HasProperty("_YAPS_Bake")
                         && x.GetTexture("_YAPS_Bake") is Texture2D && x.GetFloat("_YAPS_VertexCount") > 0);
                     if (m == null) continue;
+                    for (var t = r.transform; t != null; t = t.parent) t.gameObject.SetActive(true);
+                    r.enabled = true;
                     Log($"renderer {r.name}, material {m.name}, {r.sharedMesh.blendShapeCount} shape(s) on the mesh");
                     Measure(r, m, "as shipped", false);
                     Measure(r, m, "every shape released", true);
@@ -42,7 +52,7 @@ namespace AvatarBridge.Regression
 
                     // Baked again by this build, into the materials the
                     // prefab ships, so the bend tester reads the new bake.
-                    var plug = go.GetComponentsInChildren<AvatarBridge.Yaps.YapsPlug>(true).First();
+                    var plug = plugs.First(p => p.Target == r);
                     string dir = System.IO.Path.GetDirectoryName(path).Replace("\\", "/") + "/YAPS";
                     var result = YapsBaker.Bake(r, plug.transform, dir, null, out string failure);
                     if (result == null) throw new Exception("rebake failed: " + failure);
@@ -64,6 +74,32 @@ namespace AvatarBridge.Regression
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        // The bake as the shader reads it: entries from _YAPS_BakeFirst on, shape
+        // slots flipped for the second plug on a mesh.
+        class Bake
+        {
+            public Color32[] Px;
+            public int First, Total, Shapes;
+            public bool Lane2;
+            public Vector4[] Packs;
+            public float F(int i) { var c = Px[i]; return BitConverter.ToSingle(new[] { c.r, c.g, c.b, c.a }, 0); }
+            public Vector3 F3(int i) => new Vector3(F(i), F(i + 1), F(i + 2));
+            public int Entry(int v) => v - First >= 0 && v - First < Total ? v - First : -1;
+            public float W(int s) { int k = Lane2 ? 15 ^ s : s; return Packs[k / 4][k % 4]; }
+            public int Shape(int s, int e) => 1 + Total * 10 + s * Total * 9 + e * 9;
+
+            public Bake(Material m)
+            {
+                Px = Pixels((Texture2D) m.GetTexture("_YAPS_Bake"));
+                First = m.HasProperty("_YAPS_BakeFirst") ? Mathf.Max((int) m.GetFloat("_YAPS_BakeFirst"), 0) : 0;
+                Total = (int) m.GetFloat("_YAPS_VertexCount");
+                Shapes = Mathf.Max((int) m.GetFloat("_YAPS_ShapeCount"), 0);
+                Lane2 = m.HasProperty("_YAPS_PlugLane") && m.GetFloat("_YAPS_PlugLane") > 0.5f;
+                Packs = new[] { "_YAPS_ShapeWeights", "_YAPS_ShapeWeights2", "_YAPS_ShapeWeights3", "_YAPS_ShapeWeights4" }
+                    .Select(n => m.HasProperty(n) ? m.GetVector(n) : Vector4.zero).ToArray();
+            }
+        }
+
         static void Measure(SkinnedMeshRenderer r, Material m, string label, bool release)
         {
             var mesh = r.sharedMesh;
@@ -74,34 +110,23 @@ namespace AvatarBridge.Regression
                 if (release) r.SetBlendShapeWeight(s, 0f);
             }
 
+            var b = new Bake(m);
+            float W(int s) => release ? 0f : b.W(s);
+            bool lane2 = b.Lane2;
+            float girth = Mathf.Max(m.GetFloat(lane2 ? "_YAPS_BakeGirth2" : "_YAPS_BakeGirth"), 0.0001f);
+            float scale = Mathf.Max(m.GetFloat(lane2 ? "_YAPS_BakeScale2" : "_YAPS_BakeScale"), 0.0001f);
+            float skinAtBake = m.HasProperty("_YAPS_BakeSkinScale") ? m.GetFloat("_YAPS_BakeSkinScale") : 0f;
+            float length = m.GetFloat("_YAPS_Length");
             var tex = (Texture2D) m.GetTexture("_YAPS_Bake");
-            var px = Pixels(tex);
-            int width = tex.width;
-            float F(int i)
-            {
-                var c = px[i];
-                return BitConverter.ToSingle(new[] { c.r, c.g, c.b, c.a }, 0);
-            }
-            Vector3 F3(int i) => new Vector3(F(i), F(i + 1), F(i + 2));
-
-            int total = (int) m.GetFloat("_YAPS_VertexCount");
-            int shapes = Mathf.Max((int) m.GetFloat("_YAPS_ShapeCount"), 0);
-            var packs = new[] { "_YAPS_ShapeWeights", "_YAPS_ShapeWeights2", "_YAPS_ShapeWeights3", "_YAPS_ShapeWeights4" }
-                .Select(n => m.HasProperty(n) ? m.GetVector(n) : Vector4.zero).ToArray();
-            float W(int s) => release ? 0f : packs[s / 4][s % 4];
-            float girth = Mathf.Max(m.GetFloat("_YAPS_BakeGirth"), 0.0001f), scale = Mathf.Max(m.GetFloat("_YAPS_BakeScale"), 0.0001f);
-            Log($"  {label}: header {F(0)}, vertex 0 at {F3(1)}, texture {tex.width}x{tex.height} {tex.format}, " +
-                $"girth {girth}, scale {scale}, renderer lossy scale {r.transform.lossyScale}");
-            Log($"  {label}: {total} baked vertices, {shapes} baked shape(s), weights " +
-                string.Join(" ", Enumerable.Range(0, shapes).Select(s => W(s).ToString("0.##"))) +
+            Log($"  {label}: header {b.F(0)}, texture {tex.width}x{tex.height} {tex.format}, ids {b.First} to {b.First + b.Total - 1} of {mesh.vertexCount}, " +
+                $"lane {(lane2 ? 2 : 1)}, girth {girth}, scale {scale}, skin scale at bake {skinAtBake}, length {length}, " +
+                $"frame from vertex {m.GetFloat("_YAPS_FrameFromVertex")}, renderer lossy scale {r.transform.lossyScale}");
+            Log($"  {label}: {b.Shapes} baked shape(s), weights " +
+                string.Join(" ", Enumerable.Range(0, b.Shapes).Select(s => W(s).ToString("0.##"))) +
                 $"; renderer holds " + string.Join(", ", Enumerable.Range(0, held.Length)
                     .Where(s => r.GetBlendShapeWeight(s) != 0).Select(s => $"{mesh.GetBlendShapeName(s)} {r.GetBlendShapeWeight(s)}")));
 
-            var skinned = new Mesh();
-            r.BakeMesh(skinned, false);
-            var sp = skinned.vertices;
-            var sn = skinned.normals;
-            var st = skinned.tangents;
+            Skinned(r, label, out var sp, out var sn, out var st);
 
             // Which mesh shapes move each vertex, for grouping.
             var movedBy = new List<string>[mesh.vertexCount];
@@ -114,54 +139,191 @@ namespace AvatarBridge.Regression
                     if (dv[v].sqrMagnitude > 1e-12f) (movedBy[v] ??= new List<string>()).Add(mesh.GetBlendShapeName(s));
             }
 
-            var roots = new Vector3[total];
-            var ok = new bool[total];
-            for (int v = 0; v < total && v < sp.Length; v++)
+            int n = mesh.vertexCount;
+            var roots = new Vector3[n];
+            var ok = new bool[n];
+            var skinScale = new float[n];
+            var zFrac = new float[n];
+            var activeOf = new float[n];
+            var shapeMm = new float[n];
+            int outside = 0, inactive = 0, behind = 0, noBasis = 0;
+            var noBasisAt = new List<int>();
+            for (int v = 0; v < n && v < sp.Length; v++)
             {
-                int at = 1 + v * 10;
-                var bp = F3(at);
-                var bn = F3(at + 3);
-                var bt = F3(at + 6);
-                float active = F(at + 9);
-                int block = 1 + total * 10;
-                for (int s = 0; s < shapes; s++)
+                int e = b.Entry(v);
+                if (e < 0) { outside++; continue; }
+                int at = 1 + e * 10;
+                var bp = b.F3(at);
+                var bn = b.F3(at + 3);
+                var bt = b.F3(at + 6);
+                float active = b.F(at + 9);
+                var shaped = Vector3.zero;
+                for (int s = 0; s < b.Shapes; s++)
                 {
                     float w = W(s);
                     if (Mathf.Abs(w) <= 0.0001f) continue;
-                    int sa = block + s * total * 9 + v * 9;
-                    bp += F3(sa) * w;
-                    bn += F3(sa + 3) * w;
-                    bt += F3(sa + 6) * w;
+                    int sa = b.Shape(s, e);
+                    shaped += b.F3(sa) * w;
+                    bn += b.F3(sa + 3) * w;
+                    bt += b.F3(sa + 6) * w;
                 }
-                if (active <= 0 || bp.z < 0) continue;
+                bp += shaped;
+                if (active <= 0) { inactive++; continue; }
+                if (bp.z < 0) { behind++; continue; }
+                activeOf[v] = active;
+                zFrac[v] = length > 0 ? bp.z / length : 0f;
+                shapeMm[v] = shaped.magnitude * 1000f;
                 bp = Vector3.Scale(bp, new Vector3(girth, girth, scale));
-                // BakeMesh without scale: unscaled, relative to the renderer.
-                var p = r.transform.position + r.transform.rotation * sp[v];
-                var n = r.transform.rotation * sn[v];
-                var t = r.transform.rotation * (Vector3) st[v];
-                if (!Basis(bn, bt, n, t, out var a1, out var a2, out var a3, out var b1, out var b2, out var b3)) continue;
+                if (!Basis(bn, bt, sn[v], st[v], out var a1, out var a2, out var a3, out var b1, out var b2, out var b3))
+                {
+                    noBasis++;
+                    noBasisAt.Add(v);
+                    continue;
+                }
+                // The shader's skin scale: the live normal's length over the bake's.
+                float k = 1f;
+                if (skinAtBake > 0)
+                {
+                    var boned = Vector3.Scale(a1, new Vector3(girth, girth, scale));
+                    k = sn[v].magnitude / Mathf.Max(skinAtBake * boned.magnitude, 1e-6f);
+                    bp *= k;
+                }
+                skinScale[v] = k;
                 var c = new Vector3(Vector3.Dot(a1, bp), Vector3.Dot(a2, bp), Vector3.Dot(a3, bp));
-                roots[v] = p - (b1 * c.x + b2 * c.y + b3 * c.z);
+                roots[v] = sp[v] - (b1 * c.x + b2 * c.y + b3 * c.z);
                 ok[v] = true;
             }
+            Log($"  {label}: skipped {outside} outside the bake's ids, {inactive} inactive, {behind} behind the base, " +
+                $"{noBasis} with no basis (left undeformed: {Bands(noBasisAt.Select(v => zFrac[v]))})");
 
-            // The root the untouched vertices agree on.
-            var clean = Enumerable.Range(0, total).Where(v => ok[v] && movedBy[v] == null).ToList();
-            var reference = new Vector3(Median(clean.Select(v => roots[v].x)), Median(clean.Select(v => roots[v].y)), Median(clean.Select(v => roots[v].z)));
+            // The root the untouched vertices agree on, else all of them.
+            var all = Enumerable.Range(0, n).Where(v => ok[v]).ToList();
+            var clean = all.Where(v => movedBy[v] == null).ToList();
+            var basis = clean.Count >= 20 ? clean : all;
+            if (basis.Count == 0) { Log($"  {label}: no vertex recovered a frame"); Restore(r, held); return; }
+            var reference = new Vector3(Median(basis.Select(v => roots[v].x)), Median(basis.Select(v => roots[v].y)), Median(basis.Select(v => roots[v].z)));
             float Dev(int v) => (roots[v] - reference).magnitude * 1000f;
             var cleanDev = clean.Select(Dev).OrderBy(d => d).ToList();
-            Log($"  {label}: untouched vertices {clean.Count}, root spread median {Pct(cleanDev, 0.5f):0.00} mm, 99% {Pct(cleanDev, 0.99f):0.00} mm, max {cleanDev.LastOrDefault():0.00} mm");
-            var groups = Enumerable.Range(0, total).Where(v => ok[v] && movedBy[v] != null)
-                .GroupBy(v => string.Join("+", movedBy[v]));
+            Log($"  {label}: reference from {(basis == clean ? "untouched" : "every")} vertex ({basis.Count}); untouched {clean.Count}, " +
+                $"root spread median {Pct(cleanDev, 0.5f):0.00} mm, 99% {Pct(cleanDev, 0.99f):0.00} mm, max {cleanDev.LastOrDefault():0.00} mm");
+            var groups = all.Where(v => movedBy[v] != null).GroupBy(v => string.Join("+", movedBy[v]));
             foreach (var g in groups.OrderByDescending(g => g.Count()))
             {
                 var d = g.Select(Dev).OrderBy(x => x).ToList();
                 Log($"    moved by {g.Key}: {d.Count} vertices, root off median {Pct(d, 0.5f):0.0} mm, 90% {Pct(d, 0.9f):0.0} mm, max {d.Last():0.0} mm, past 5 mm {d.Count(x => x > 5f)}");
             }
-            int invalid = Enumerable.Range(0, Mathf.Min(total, sp.Length)).Count(v => !ok[v]);
-            Log($"  {label}: {invalid} vertices skipped (inactive, behind the base, or no basis)");
 
+            // Along the shaft: a tip that tears shows as its own band.
+            foreach (var band in all.GroupBy(v => Mathf.Clamp(Mathf.FloorToInt(zFrac[v] * 10f), 0, 10)).OrderBy(g => g.Key))
+            {
+                var d = band.Select(Dev).OrderBy(x => x).ToList();
+                var k = band.Select(v => skinScale[v]).OrderBy(x => x).ToList();
+                Log($"    shaft {band.Key * 10}-{band.Key * 10 + 10}%: {d.Count} vertices, root off median {Pct(d, 0.5f):0.0} mm, 90% {Pct(d, 0.9f):0.0} mm, " +
+                    $"max {d.Last():0.0} mm, past 5 mm {d.Count(x => x > 5f)}; skin scale median {Pct(k, 0.5f):0.000} ({k.First():0.000} to {k.Last():0.000}); " +
+                    $"active below 1: {band.Count(v => activeOf[v] < 0.999f)}");
+            }
+
+            // The worst, with what holds them.
+            var bones = r.bones;
+            var weights = mesh.boneWeights;
+            string Bone(int i) => i >= 0 && i < bones.Length && bones[i] != null ? bones[i].name : "#" + i;
+            string Held(int v)
+            {
+                if (v >= weights.Length) return "?";
+                var w = weights[v];
+                return string.Join(" ", new[] { (w.boneIndex0, w.weight0), (w.boneIndex1, w.weight1), (w.boneIndex2, w.weight2), (w.boneIndex3, w.weight3) }
+                    .Where(x => x.Item2 > 0.001f).Select(x => $"{Bone(x.Item1)} {x.Item2:0.00}"));
+            }
+            foreach (int v in all.OrderByDescending(Dev).Take(12))
+                Log($"    worst {v}: off {Dev(v):0.0} mm, shaft {zFrac[v] * 100f:0}%, active {activeOf[v]:0.000}, skin scale {skinScale[v]:0.000}, " +
+                    $"live normal {sn[v].magnitude:0.000}, shapes moved it {shapeMm[v]:0.0} mm; {Held(v)}");
+            var far = all.Where(v => Dev(v) > 5f).ToList();
+            if (far.Count > 0)
+            {
+                var byBone = new Dictionary<string, float>();
+                foreach (int v in far)
+                {
+                    if (v >= weights.Length) continue;
+                    var w = weights[v];
+                    foreach (var (i, x) in new[] { (w.boneIndex0, w.weight0), (w.boneIndex1, w.weight1), (w.boneIndex2, w.weight2), (w.boneIndex3, w.weight3) })
+                        if (x > 0.001f) byBone[Bone(i)] = (byBone.TryGetValue(Bone(i), out var y) ? y : 0f) + x;
+                }
+                Log($"  {label}: {far.Count} vertices off past 5 mm, their weight by bone: " +
+                    string.Join(", ", byBone.OrderByDescending(x => x.Value).Take(8).Select(x => $"{x.Key} {x.Value:0.0}")));
+            }
+            Restore(r, held);
+        }
+
+        static void Restore(SkinnedMeshRenderer r, float[] held)
+        {
             for (int s = 0; s < held.Length; s++) r.SetBlendShapeWeight(s, held[s]);
+        }
+
+        static string Bands(IEnumerable<float> fracs)
+        {
+            var l = fracs.ToList();
+            if (l.Count == 0) return "none";
+            return string.Join(", ", l.GroupBy(f => Mathf.Clamp(Mathf.FloorToInt(f * 10f), 0, 10)).OrderBy(g => g.Key)
+                .Select(g => $"{g.Count()} at {g.Key * 10}%"));
+        }
+
+        // What the vertex stage receives: the GPU skin's output, read back. BakeMesh
+        // is the fallback, and its distance from the GPU is logged, since the two
+        // need not agree on normal length.
+        static void Skinned(SkinnedMeshRenderer r, string label, out Vector3[] p, out Vector3[] n, out Vector3[] t)
+        {
+            var baked = new Mesh();
+            r.BakeMesh(baked, false);
+            var q = r.transform.rotation;
+            var cp = baked.vertices.Select(v => r.transform.position + q * v).ToArray();
+            var cn = baked.normals.Select(v => q * v).ToArray();
+            var ct = baked.tangents.Select(v => q * (Vector3) v).ToArray();
+            UnityEngine.Object.DestroyImmediate(baked);
+            p = cp; n = cn; t = ct;
+
+            r.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
+            r.updateWhenOffscreen = true;
+            var camera = new GameObject("probe camera").AddComponent<Camera>();
+            var target = RenderTexture.GetTemporary(64, 64, 24);
+            try
+            {
+                var bounds = r.bounds;
+                camera.transform.position = bounds.center - Vector3.forward * (bounds.extents.magnitude * 3f + 1f);
+                camera.transform.LookAt(bounds.center);
+                camera.targetTexture = target;
+                camera.Render();
+                using (var buffer = r.GetVertexBuffer())
+                {
+                    if (buffer == null) { Log($"  {label}: no GPU skin buffer, using BakeMesh"); return; }
+                    var request = AsyncGPUReadback.Request(buffer);
+                    request.WaitForCompletion();
+                    if (request.hasError) { Log($"  {label}: GPU readback failed, using BakeMesh"); return; }
+                    var data = request.GetData<byte>().ToArray();
+                    int stride = buffer.stride, count = r.sharedMesh.vertexCount;
+                    if (stride < 40 || data.Length < count * stride) { Log($"  {label}: GPU skin stride {stride}, using BakeMesh"); return; }
+                    Vector3 Read(int at) => new Vector3(BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at + 4), BitConverter.ToSingle(data, at + 8));
+                    var gp = new Vector3[count];
+                    var gn = new Vector3[count];
+                    var gt = new Vector3[count];
+                    for (int v = 0; v < count; v++)
+                    {
+                        gp[v] = Read(v * stride);
+                        gn[v] = Read(v * stride + 12);
+                        gt[v] = Read(v * stride + 24);
+                    }
+                    var gap = Enumerable.Range(0, Mathf.Min(count, cp.Length)).Select(v => (gp[v] - cp[v]).magnitude * 1000f).OrderBy(x => x).ToList();
+                    var nl = gn.Select(x => x.magnitude).OrderBy(x => x).ToList();
+                    Log($"  {label}: GPU skin read back, stride {stride}; against BakeMesh in world median {Pct(gap, 0.5f):0.00} mm, max {gap.Last():0.00} mm; " +
+                        $"live normal length median {Pct(nl, 0.5f):0.000} ({nl.First():0.000} to {nl.Last():0.000})");
+                    p = gp; n = gn; t = gt;
+                }
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            }
         }
 
         // Where a held shape disagrees: its position delta, and the normal and
@@ -172,14 +334,7 @@ namespace AvatarBridge.Regression
         {
             var mesh = r.sharedMesh;
             var held = Enumerable.Range(0, mesh.blendShapeCount).Select(r.GetBlendShapeWeight).ToArray();
-            var px = Pixels((Texture2D) m.GetTexture("_YAPS_Bake"));
-            float F(int i) { var c = px[i]; return BitConverter.ToSingle(new[] { c.r, c.g, c.b, c.a }, 0); }
-            Vector3 F3(int i) => new Vector3(F(i), F(i + 1), F(i + 2));
-            int total = (int) m.GetFloat("_YAPS_VertexCount");
-            int shapes = Mathf.Max((int) m.GetFloat("_YAPS_ShapeCount"), 0);
-            var packs = new[] { "_YAPS_ShapeWeights", "_YAPS_ShapeWeights2", "_YAPS_ShapeWeights3", "_YAPS_ShapeWeights4" }
-                .Select(n => m.GetVector(n)).ToArray();
-            float W(int k) => packs[k / 4][k % 4];
+            var b = new Bake(m);
 
             Vector3[] P, N, T;
             void Skin(out Vector3[] p, out Vector3[] n, out Vector3[] t)
@@ -194,7 +349,7 @@ namespace AvatarBridge.Regression
             Skin(out var pHeld, out var nHeld, out var tHeld);
             for (int s = 0; s < held.Length; s++) r.SetBlendShapeWeight(s, 0f);
             Skin(out P, out N, out T);
-            for (int s = 0; s < held.Length; s++) r.SetBlendShapeWeight(s, held[s]);
+            Restore(r, held);
 
             var moved = new List<string>[mesh.vertexCount];
             var dv = new Vector3[mesh.vertexCount];
@@ -217,22 +372,22 @@ namespace AvatarBridge.Regression
                 for (int v = 0; v < dnMesh.Length; v++) dnSum[v] += dnMesh[v] * held[s] * 0.01f;
             }
             var meshN = mesh.normals;
-            int block = 1 + total * 10;
-            for (int v = 0; v < total && v < P.Length; v++)
+            for (int v = 0; v < P.Length; v++)
             {
-                if (moved[v] == null) continue;
-                int at = 1 + v * 10;
-                var bn = F3(at + 3);
-                var bt = F3(at + 6);
+                int e = b.Entry(v);
+                if (e < 0 || moved[v] == null) continue;
+                int at = 1 + e * 10;
+                var bn = b.F3(at + 3);
+                var bt = b.F3(at + 6);
                 if (!Basis(bn, bt, N[v], T[v], out var a1, out var a2, out var a3, out var b1, out var b2, out var b3)) continue;
                 Vector3 Turn(Vector3 x) { var c = new Vector3(Vector3.Dot(a1, x), Vector3.Dot(a2, x), Vector3.Dot(a3, x)); return b1 * c.x + b2 * c.y + b3 * c.z; }
                 Vector3 dp = Vector3.zero, dn = Vector3.zero, dt = Vector3.zero;
-                for (int k = 0; k < shapes; k++)
+                for (int k = 0; k < b.Shapes; k++)
                 {
-                    float w = W(k);
+                    float w = b.W(k);
                     if (Mathf.Abs(w) <= 0.0001f) continue;
-                    int sa = block + k * total * 9 + v * 9;
-                    dp += F3(sa) * w; dn += F3(sa + 3) * w; dt += F3(sa + 6) * w;
+                    int sa = b.Shape(k, e);
+                    dp += b.F3(sa) * w; dn += b.F3(sa + 3) * w; dt += b.F3(sa + 6) * w;
                 }
                 var bakeDelta = Turn(dp);
                 var unityDelta = pHeld[v] - P[v];
