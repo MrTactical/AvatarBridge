@@ -333,6 +333,21 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 77. Bake each shape only where it moves. Joe, 2026-12-15. QUEUED, not started
+A bake stores every baked shape for every vertex in its range, 9 floats each, even where the shape
+moves nothing. A plush avatar's plug tested on 5.1.0 shows the cost: the whole mesh is the plug
+(7,771 vertices) and its sliders drive all 8 shapes, so item 76's range and shape choice saved
+nothing (2.44 to 2.43 MiB) and 72 of the 82 floats per vertex are shape deltas. A shape that sizes
+one part (the balls) moves none of the shaft, yet is stored over all of it.
+- **Idea:** each shape keeps its own first and last moved vertex in the header, and a vertex
+  outside that span skips the shape. Cheap in the shader (one compare per shape) and a large cut
+  when a shape's vertices sit together in index order, as a separate part of the mesh usually does.
+  An index list per shape would cut more for scattered shapes but costs a read per vertex.
+- **Measure first:** per shape, the moved-vertex count against its index span, on the corpus
+  bakes and this plush, so the saving is a number before any shader changes.
+- **Cost:** a change to the YAPS include, so FreshCompileTimeTest and the body compile budget apply;
+  old bakes must read as before (header defaults), as item 76's did.
+
 ### 76. YAPS bakes hold only what bends, and a plug picks the shapes it follows. Joe, 2026-12-14. On dev as 5.1.0, NOT RELEASED: in-game check first (Joe's word)
 **Check:** a re-baked plug bends in game as before (wearer and a remote viewer), with a followed
 shape at 0 and at 100; a socket opens through its stages; a Two at once plug whose range ends
