@@ -11,6 +11,8 @@ namespace AvatarBridge.Regression
     // bake, so the weight must reach it: as the starting weight if baked, folded into the rest pose
     // if not, or a part hidden by a shape at 100 reappears mid-bend.
     // "Held" moves vertex 5 along x, unbaked; "Baked" moves vertex 6 along y. Held at 100 and 50.
+    // "Grow" moves the tip 0.55 further along z: the length is measured as the plug sits, so a
+    // plug that only works with a slider high is as long as it is then.
     public static class YapsHeldShapeTest
     {
         const string Dir = "Assets/__YapsHeldShapeTest";
@@ -58,6 +60,9 @@ namespace AvatarBridge.Regression
                 var baked = new Vector3[n];
                 baked[6] = new Vector3(0f, 0.1f, 0f);
                 mesh.AddBlendShapeFrame("Baked", 100f, baked, null, null);
+                var grow = new Vector3[n];
+                grow[n - 1] = new Vector3(0f, 0f, 0.55f);
+                mesh.AddBlendShapeFrame("Grow", 100f, grow, null, null);
 
                 var skin = root.AddComponent<SkinnedMeshRenderer>();
                 skin.sharedMesh = mesh;
@@ -65,6 +70,7 @@ namespace AvatarBridge.Regression
                 skin.rootBone = bone;
                 skin.SetBlendShapeWeight(0, 100f);
                 skin.SetBlendShapeWeight(1, 50f);
+                skin.SetBlendShapeWeight(2, 100f);
 
                 var result = YapsBaker.Bake(skin, bone, Dir, null, out string failure, new[] { "Baked" });
                 fail += Check($"the strip bakes ({failure ?? "ok"})", result != null);
@@ -89,7 +95,19 @@ namespace AvatarBridge.Regression
                         Mathf.Abs(rest[6].y) < 1e-3f);
                     fail += Check("vertices no shape touches stay where they were",
                         Mathf.Abs(rest[4].x - vertices[4].x) < 1e-3f && Mathf.Abs(rest[4].y) < 1e-3f);
+                    fail += Check($"an unbaked held shape that grows the plug counts in its length ({result.Length:0.###} m, want 1.1)",
+                        Mathf.Abs(result.Length - 1.1f) < 1e-3f);
                 }
+
+                skin.SetBlendShapeWeight(2, 50f);
+                result = YapsBaker.Bake(skin, bone, Dir, null, out failure, new[] { "Baked", "Grow" });
+                fail += Check($"a baked held shape that grows the plug counts in its length ({result?.Length:0.###} m, want 0.825)",
+                    result != null && Mathf.Abs(result.Length - 0.825f) < 1e-3f);
+
+                skin.SetBlendShapeWeight(2, 0f);
+                result = YapsBaker.Bake(skin, bone, Dir, null, out failure, new[] { "Baked", "Grow" });
+                fail += Check($"at 0 the length is the bare mesh's ({result?.Length:0.###} m, want 0.55)",
+                    result != null && Mathf.Abs(result.Length - 0.55f) < 1e-3f);
             }
             catch (Exception e)
             {

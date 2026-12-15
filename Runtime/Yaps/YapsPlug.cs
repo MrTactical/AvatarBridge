@@ -55,7 +55,7 @@ namespace AvatarBridge.Yaps
                  "bends from its origin along +Z.")]
         public bool flipAxis;
 
-        [Tooltip("Length in metres, when the measurement is wrong. 0 uses the measurement.")]
+        [Tooltip("Length in metres, when the measurement is wrong. 0 measures the mesh with its blendshapes as set.")]
         public float lengthOverride;
 
         [Header("Shape at rest")]

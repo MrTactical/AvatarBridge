@@ -339,16 +339,6 @@ namespace AvatarBridge
                 return null;
             }
 
-            // A socket's material never deforms, so only a plug wants a band.
-            float portalSpan = objectFrame ? 0f : PortalSpanOf(mesh, positions, activeWeights, length);
-            if (portalSpan > PortalSpanLimit) portalSpan = -1f;
-            // A second mesh takes the first one's band, or it would come out
-            // of the exit shifted against it by twice the difference.
-            if (shared) portalSpan = portalSpan >= 0f && portalSpan <= shareFrameWith.PortalSpan ? shareFrameWith.PortalSpan : -1f;
-            if (portalSpan < 0f)
-                report?.Approximated(Category, $"\"{renderer.name}\" stops at a portal entrance",
-                    shared && shareFrameWith.PortalSpan >= 0f ? CoarseExtraNote : CoarseNote);
-
             // The mesh reaching the vertex shader has blendshapes applied and
             // the bake is the rest pose; the deltas let the shader rebuild it.
             var shapes = CaptureShapes(mesh, skin, toPlug, activeWeights, placements, out var shapeNames,
@@ -363,17 +353,43 @@ namespace AvatarBridge
             // Held shapes too: the bent path rebuilds from the bake, so a part
             // hidden by a shape at 100 reappeared when the plug bent.
             float[] heldWeights = null;
+            int held = 0;
             if (!objectFrame && skin != null)
             {
-                int held = HoldShapes(mesh, skin, toPlug, placements, shapeNames,
+                held = HoldShapes(mesh, skin, toPlug, placements, shapeNames,
                     positions, normals, tangents, out heldWeights);
                 if (held > 0)
                 {
                     report?.Converted(Category, $"{renderer.name}: kept {BridgeElements.Count(held, "blendshape", "blendshapes")} it holds",
                         "They sit at a fixed value on the renderer, so the plug keeps them while it " +
-                        "bends instead of snapping back to the unshaped mesh.");
+                        "bends instead of snapping back to the unshaped mesh, and its length is measured with them.");
                 }
             }
+
+            // Measured as the plug sits, held shapes and all: a plug that only works with a
+            // slider high is that long in use, and every reach is a fraction of its length.
+            var sitting = positions;
+            if (held > 0 && !shared)
+            {
+                sitting = (Vector3[]) positions.Clone();
+                for (int s = 0; s < shapes.Count; s++)
+                    if (heldWeights[s] != 0f)
+                        for (int i = 0; i < count; i++) sitting[i] += shapes[s][i * 3] * heldWeights[s];
+                float sittingLength = 0f;
+                for (int i = 0; i < count; i++)
+                    if (activeWeights[i] > 0.001f) sittingLength = Mathf.Max(sittingLength, sitting[i].z);
+                if (sittingLength > 0.0001f) length = sittingLength;
+            }
+
+            // A socket's material never deforms, so only a plug wants a band.
+            float portalSpan = objectFrame ? 0f : PortalSpanOf(mesh, sitting, activeWeights, length);
+            if (portalSpan > PortalSpanLimit) portalSpan = -1f;
+            // A second mesh takes the first one's band, or it would come out
+            // of the exit shifted against it by twice the difference.
+            if (shared) portalSpan = portalSpan >= 0f && portalSpan <= shareFrameWith.PortalSpan ? shareFrameWith.PortalSpan : -1f;
+            if (portalSpan < 0f)
+                report?.Approximated(Category, $"\"{renderer.name}\" stops at a portal entrance",
+                    shared && shareFrameWith.PortalSpan >= 0f ? CoarseExtraNote : CoarseNote);
 
             // Only the ids the shader reads: those that bend for a plug, those a stage moves
             // for a socket. Any weight at all, as the shader skips only an active 0.

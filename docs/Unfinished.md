@@ -362,6 +362,10 @@ vertices on a 25,737-vertex body, and only one of its 16 shapes was ever fed.
 - **Material copies.** A re-bake carries a map the original gained since the last bake into a slot
   the copy left empty (`CarryNewMaps`); `BakedSlot.maps` and `YapsSocket.bakedMaps` remember what
   the original had, so a map taken off the copy stays off.
+- **Length as the mesh is set.** The bake measured the shaft on the bare mesh, every blendshape at 0,
+  so a plug used only with a slider high (from 52 to 100, say) had every reach as a fraction of a
+  short length. Measured now after the held shapes, baked ones at their held weight (`sitting`), and
+  the portal band from the same positions. Extra meshes keep the first mesh's length.
 - Cut after review: half-float packing (a second read path in every variant against a measured
   compile budget, for 30-40% more) and a socket format without the base block (a few KB inside a
   range).

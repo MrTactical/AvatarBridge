@@ -1186,6 +1186,11 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
   the plug, up to sixteen, and names the rest in the bake message. A shape held at a weight stays in
   the plug's rest shape. Lip sync, blink and face tracking move shapes themselves, outside the
   animator, so a plug cannot follow those.
+- **Length is measured as the mesh is set.** The bake measures the shaft with its blendshapes at
+  the weights they hold on the renderer. The reach to a socket, the grip and the swell are all
+  fractions of that length, so a plug that is only used with a slider high, say from 52 to 100,
+  measures short at 0. Set that blendshape where the plug is used, usually 100, then bake. **Length**
+  under *Measurement* overrides it.
 - **Picking the shapes.** **+ Follow a shape** under *Shapes* in the Mesh card lists the plug's own
   shapes first. With a list, the plug's own mesh keeps those, in that order, and nothing else; an
   Extra Renderer keeps the shapes its animations drive. Each row says what its shape can do. List a shape your own animator layer drives by writing the plug's weight
