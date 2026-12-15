@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured
+### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured. Blocks 5.1.0 (Joe: the release waits for this fix)
 The deform takes each vertex's skin scale (the avatar's size) from the live normal's length over
 the bake's. Skinning sums a shape's normal deltas without renormalising (measured: live normals
 0.44 to 1.90 long on a tongue plug at half weight), and a shape that turns a normal shortens it
