@@ -457,6 +457,8 @@ one part (the balls) moves none of the shaft, yet is stored over all of it.
   floats read 0.0000 mm apart on the GPU. BakeRangeTest pixel-identical. 32-test suite as baseline.
   FreshCompileTimeTest 25.7/11.2/14.0 s (unchanged). Plush plug re-baked: 2.43 to 1.36 MiB, GPU
   against CPU 0.000 mm on 5994 vertices, shape compare ratio 1.000. Independent review: no bugs.
+  Corpus half77 (2026-12-16): the same 33 bake files and per-avatar change summary as frames78,
+  errors equal; all 33 bakes in halves, 14.15 MiB.
 - **Cost:** a change to the YAPS include, so FreshCompileTimeTest and the body compile budget apply;
   old bakes must read as before (header defaults), as item 76's did.
 
