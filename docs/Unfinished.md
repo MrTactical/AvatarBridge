@@ -374,7 +374,7 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   (11 tongue vertices off length) was WITHDRAWN, their rest normals are unit and the length came
   from a shape delta, which the draft covers.
 
-### 78. Follow a shape's in-between frames. 2026-12-15. BUILT on branch `in-between-frames` (Joe 2026-12-16: 5.1.0 waits for it)
+### 78. Follow a shape's in-between frames. 2026-12-15. FIXED on dev for 5.1.0, NOT RELEASED
 - **Built:** Unity's rule, measured on BakeMesh and the GPU skin alike: the weight is clamped to
   0..the last frame's weight, scaled from 0 below the first frame, and blended between the two
   frames either side above it. So a single frame at a weight other than 100 was wrong too (full at
@@ -384,7 +384,11 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   by the same rule. Sockets unchanged: their stages read the last frame scaled.
 - **Proof so far:** `YapsShapeFramesTest`, against Unity's own skin at 0 to 130: bake read-back
   0.0001 mm, GPU root recovery through the include 0.000 mm (the old include on the same bake:
-  429 mm). Owed: the real tongue at 50, FreshCompileTimeTest, the bend probe.
+  429 mm). The tongue with frames at 35/60/100, at 50: the bake moves it as Unity does (44.3 mm
+  both, ratio 1.000; 5.1.0 moved it 67.4 mm, 1.602), roots 0.0 mm off (were 26.1 mm median), and
+  the include on the GPU matches to 0.000 mm at 0, 50 and 100. The suite (32 tests) passes as
+  before; FreshCompileTimeTest passes (33.7, 22.5, 7.7 s); a plug whose shapes sit at 0 renders
+  pixel-identical to 5.1.0.
 A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
 `HoldShapes` alike. Unity blends a shape with in-between frames between the two frames either side
 of its weight, so at any other weight the bake and the mesh disagree and the plug bends round the
