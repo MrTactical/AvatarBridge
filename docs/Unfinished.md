@@ -333,6 +333,18 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 80. Depth without colour on a body-mesh plug's slot near a socket. 2026-12-16. QUEUED, not diagnosed
+The bend probe on a plug that shares its material slot with a large part of the body (a tongue on
+the head and body mesh; 24,301 of the slot's vertices sit outside the bake's ids) finds 7,500 to
+10,600 depth-only pixels under the jaw whenever the socket is in place, at weight 0 with the plug
+not moving, and none on the unbent plug. Same on 5.1.0 and with items 78 and 79, so it predates
+them. Depth with no colour is the ghost class: depth-fed effects draw a shape that is not there.
+- **First step:** a frame of the probe's "alone" render with the depth-only pixels marked, and the
+  caster pass against the forward pass on those vertices (the out-of-range ids return undeformed
+  in the deform; something in one pass but not the other differs with the socket present). The
+  probe hides the avatar's other meshes, so check first that this is not a hole in the head left
+  by that.
+
 ### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIXED on dev for 5.1.0, NOT RELEASED
 The deform takes each vertex's skin scale (the avatar's size) from the live normal's length over
 the bake's. Skinning sums a shape's normal deltas without renormalising (measured: live normals
