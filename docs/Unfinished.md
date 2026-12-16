@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured
+### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured. Blocks 5.1.0 (Joe: the release waits for this fix)
 The deform takes each vertex's skin scale (the avatar's size) from the live normal's length over
 the bake's. Skinning sums a shape's normal deltas without renormalising (measured: live normals
 0.44 to 1.90 long on a tongue plug at half weight), and a shape that turns a normal shortens it
@@ -351,6 +351,12 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   the tongue at 50, then the bend probe on a build with the fix, then FreshCompileTimeTest.
 - The socket deform (`yaps_socket.cginc`) scales offsets by the live normal's length the same way;
   check it with a socket stage at partial weight.
+- A REST normal off unit length would leak through the draft: the bake stores rest normals at unit
+  length, so a mesh normal 10% long places its vertex 10% far. Storing rest normal and deltas at
+  their own length over the bake's median skin scale (one divisor, not each rest length) would
+  make the skin scale exact per vertex and cover both. Unmeasured: the case that raised it
+  (11 tongue vertices off length) was WITHDRAWN, their rest normals are unit and the length came
+  from a shape delta, which the draft covers.
 
 ### 78. Follow a shape's in-between frames. 2026-12-15. QUEUED, not started (Joe decides when)
 A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
