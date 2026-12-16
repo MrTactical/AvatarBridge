@@ -62,21 +62,24 @@ namespace AvatarBridge.Regression
                     $"a slot named holds only the vertices it draws ({first}+{count}, expected {strip0}+{Strip})");
                 Check(shapes == 1, $"its shape is baked ({shapes})");
                 var bake = (Texture2D) mat.GetTexture("_YAPS_Bake");
-                int floats = 1 + Strip * 10 + shapes * Strip * 9;
+                // Shape entries as halves, two to a texel.
+                int floats = 1 + Strip * 10 + (shapes * Strip * 9 + 1) / 2;
                 Check(bake != null && bake.width * bake.height == YapsBaker.Texels(floats, out _) && bake.height == 1,
                     $"the texture holds those floats and no more ({(bake != null ? bake.width + "x" + bake.height : "none")} for {floats})");
                 Check(o.Message.Contains($"{Strip} of {body.sharedMesh.vertexCount} vertices"), "the bake's message gives the share it holds");
 
-                // The same bake's floats, and the whole-mesh layout built from them.
+                // The same bake's floats, and the whole-mesh layout built from them, in floats as
+                // bakes before halves were: the two must draw alike.
                 var report = new BridgeReport();
                 var ranged = YapsBaker.Bake(body, shaft, "Assets/YAPS/Generated/Bake Range Avatar", report, out string failure,
                     new[] { "Stretch" }, keepPixels: true, slots: new[] { 1 });
                 Check(ranged != null, "a direct bake keeps its floats: " + failure);
                 int n = body.sharedMesh.vertexCount;
+                var rp = YapsBaker.Unpack(ranged.Pixels, ranged.VertexCount, shapes);
                 var full = new float[YapsBaker.Texels(1 + n * 10 + shapes * n * 9, out int width)];
-                Array.Copy(ranged.Pixels, 1, full, 1 + ranged.First * 10, ranged.VertexCount * 10);
+                Array.Copy(rp, 1, full, 1 + ranged.First * 10, ranged.VertexCount * 10);
                 for (int s = 0; s < shapes; s++)
-                    Array.Copy(ranged.Pixels, 1 + ranged.VertexCount * 10 + s * ranged.VertexCount * 9,
+                    Array.Copy(rp, 1 + ranged.VertexCount * 10 + s * ranged.VertexCount * 9,
                         full, 1 + n * 10 + s * n * 9 + ranged.First * 9, ranged.VertexCount * 9);
                 var wholeBake = YapsBaker.BakeTexture(full, width);
 

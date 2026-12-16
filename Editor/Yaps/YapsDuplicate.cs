@@ -216,6 +216,9 @@ namespace AvatarBridge
         public static float[] ExtendBake(float[] floats, int count, int first, int[] from, int shapes, out int width)
         {
             int total = count + from.Length;
+            // Laid out again in floats and packed back as it came.
+            bool halves = floats[0] < 0f;
+            floats = YapsBaker.Unpack(floats, count, shapes);
             // A frame table (the header says where) follows the slots' earlier frames, and
             // moves whole: its first float is its length.
             int table = (int) floats[0];
@@ -240,7 +243,7 @@ namespace AvatarBridge
                 Array.Copy(floats, was, to, now, count * 9);
                 for (int i = 0; i < from.Length; i++) Array.Copy(floats, was + (from[i] - first) * 9, to, now + (count + i) * 9, 9);
             }
-            return to;
+            return halves ? YapsBaker.Pack(to, total, blocks, out width) : to;
         }
 
         static string Safe(string name)

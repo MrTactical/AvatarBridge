@@ -1179,8 +1179,10 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
   writes back. Mesh, bone and measurement changes need a re-bake.
 - **A bake holds only what bends.** Its texture keeps the vertices the plug bends and the shapes it
   follows, not the whole mesh. A plug of 2,667 vertices on a mesh of 25,737 went from 15.1 MiB of
-  texture memory to about 0.2 MiB. The bake message gives the vertices it holds and its size. Bakes
-  made before 5.1 still work; bake again to get the smaller file.
+  texture memory to about 0.2 MiB. Shape data is stored at half precision, which halves it again
+  for an error of at most 1/2048 of how far a shape moves a point (0.05 mm on a 10 cm move): a plug
+  whose eight shapes cover its whole mesh went from 2.43 to 1.36 MiB. The bake message gives the
+  vertices it holds and its size. Bakes made before 5.1 still work; bake again to get the smaller file.
 - **Shapes it follows.** The bend follows a blendshape only when the material is given its weight,
   and only an animation can give it. So the bake keeps the shapes your animations drive that move
   the plug, up to sixteen, and names the rest in the bake message. A shape held at a weight stays in
