@@ -333,7 +333,7 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIX DRAFTED on branch `skin-scale-shapes`, not measured. Blocks 5.1.0 (Joe: the release waits for this fix)
+### 79. A shape that turns normals tears the plug at partial weight. 2026-12-15. FIXED on dev for 5.1.0, NOT RELEASED
 The deform takes each vertex's skin scale (the avatar's size) from the live normal's length over
 the bake's. Skinning sums a shape's normal deltas without renormalising (measured: live normals
 0.44 to 1.90 long on a tongue plug at half weight), and a shape that turns a normal shortens it
@@ -342,20 +342,26 @@ vertex was placed short of its root and tore once the plug bent. Any plug shape 
 weight, a slider or face tracking, does it; since 5.0.0. A mesh whose shape normal deltas do not
 keep a normal at length 1 tears even at full weight (found that way: 62 tongue vertices, 0.27 to
 2.0, a 435 mm shard in the bend probe).
-- **Fix (branch):** `YapsReadBaked` keeps the shape-summed normal's length and `YapsRecoverRoot`
+- **Fix:** `YapsReadBaked` keeps the shape-summed normal's length and `YapsRecoverRoot`
   divides it out of the skin scale, so only the ratio counts; `HoldShapes` sums held normals and
   tangents without renormalising, as skinning does. Old bakes improve without a re-bake, except
   where held shapes turn normals.
-- **Measure before merging:** `HeldShapeFrameProbe` prints the current formula and the divided one
-  side by side (`-yapsWeight` sets a shape on the renderer and its slot); a slider plug at 50 and
-  the tongue at 50, then the bend probe on a build with the fix, then FreshCompileTimeTest.
-  The bend probe's `-ghostWeight` bends at a partial weight.
+- **How it was measured:** `HeldShapeFrameProbe` prints the old formula and the divided one side
+  by side (`-yapsWeight` sets a shape on the renderer and its slot), and holds its CPU roots against
+  the include run on the GPU (`YapsRootReadback.shader`). The bend probe's `-ghostWeight` bends at
+  a partial weight.
 - **Measured 2026-12-16:** a slider plug with every shape at 50 reads 0.0 mm off under both
   formulas and bends 6/6 PASS on 5.1.0, but its shapes carry no normal deltas, so it cannot show
   this. Neither can a second avatar's 11-shape plug (no normal deltas either). The proof needs a
   single-frame shape that turns normals. A tongue whose shape has frames at 35/60/100, at 50:
   root off median 26.1 mm, past 5 mm 781 of 790, and dividing the normal length out changes
   nothing (26.7 mm, 779). That tear is item 78: the bake's summed normal is the last frame scaled.
+- **The proof:** that tongue's shape cut to its last frame, at 50 on 5.1.0: 27 of 790 vertices
+  past 5 mm, worst 48.7 mm (skin scale 0.81); the divided formula 0.0 everywhere. With item 78 on
+  the full shape, the include on the GPU recovers the same roots as the CPU to 0.000 mm at 0, 50
+  and 100, and those roots sit 0.0 mm off. The bend probe could not show the tear at its framing
+  (the tongue bent whole in every run); FreshCompileTimeTest passed; a plug with no normal-turning
+  shape renders pixel-identical to 5.1.0.
 - The socket deform (`yaps_socket.cginc`) scales its stage offsets by the live normal's length the
   same way, so an avatar shape turning the socket mesh's normals shrinks that vertex's offsets
   (0.71 at half a 90 degree turn). No tear: nothing is placed from a root, and the offsets are
