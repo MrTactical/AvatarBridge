@@ -399,8 +399,12 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   429 mm). The tongue with frames at 35/60/100, at 50: the bake moves it as Unity does (44.3 mm
   both, ratio 1.000; 5.1.0 moved it 67.4 mm, 1.602), roots 0.0 mm off (were 26.1 mm median), and
   the include on the GPU matches to 0.000 mm at 0, 50 and 100. The suite (32 tests) passes as
-  before; FreshCompileTimeTest passes (33.7, 22.5, 7.7 s); a plug whose shapes sit at 0 renders
-  pixel-identical to 5.1.0.
+  before; FreshCompileTimeTest passes (25.5, 10.8, 13.5 s on a quiet machine); a plug whose
+  shapes sit at 0 renders pixel-identical to 5.1.0.
+- **Corpus 2026-12-16** (dev with items 76 to 79): 41 of 41 plugs bake, every avatar's error count
+  equals the baseline. 12 plug entries on one avatar measure 1 to 2% shorter than the November
+  baseline: the length now measured with a held ring-off shape folded in (a plain one-frame shape,
+  so the length fix of item 76, not this item).
 A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
 `HoldShapes` alike. Unity blends a shape with in-between frames between the two frames either side
 of its weight, so at any other weight the bake and the mesh disagree and the plug bends round the
