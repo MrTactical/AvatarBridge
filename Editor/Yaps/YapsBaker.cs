@@ -414,7 +414,7 @@ namespace AvatarBridge
             if (first < 0) { first = 0; last = count - 1; }
             int entries = last - first + 1;
             var texture = WriteTexture(positions, normals, tangents, activeWeights, first, entries, shapes,
-                objectFrame ? null : frameWeights, earlierFrames, out var pixels);
+                objectFrame ? null : frameWeights, earlierFrames, !objectFrame, out var pixels);
             Directory.CreateDirectory(outputDir);
             // Named for the plug, never numbered: a unique path left ten MB per
             // reconvert. The parent is in the name because same-named meshes
@@ -1382,7 +1382,7 @@ namespace AvatarBridge
         // Vertices first to first + count - 1 only, the ids the shader reads.
         static Texture2D WriteTexture(Vector3[] positions, Vector3[] normals, Vector3[] tangents,
             List<float> active, int first, int count, List<Vector3[]> shapes,
-            List<float[]> frameWeights, List<List<Vector3[]>> earlierFrames, out float[] pixels)
+            List<float[]> frameWeights, List<List<Vector3[]>> earlierFrames, bool halves, out float[] pixels)
         {
             // The frame table, for slots the deform cannot read as weight times their block:
             // its length, each slot's record (0 plain), then the records, each its frame count,
@@ -1408,7 +1408,7 @@ namespace AvatarBridge
             int floats = blockFloats + table.Count;
             // One float per RGBA32 pixel, uploaded as raw bytes: red is the
             // least significant byte, as the shader reads it.
-            pixels = new float[Texels(floats, out int width)];
+            pixels = new float[floats];
 
             int at = 0;
             Write(pixels, ref at, table.Count > 0 ? blockFloats : 0f);   // header
@@ -1444,7 +1444,51 @@ namespace AvatarBridge
             }
             foreach (float f in table) Write(pixels, ref at, f);
 
+            int start = 1 + count * FloatsPerVertex, width;
+            // A delta past the half range (65504) keeps the whole bake in floats.
+            if (halves && pixels.Skip(start).Take(blockFloats - start).All(f => Mathf.Abs(f) <= 65504f))
+                pixels = Pack(pixels, count, shapes.Count + earlier.Count, out width);
+            else
+                Array.Resize(ref pixels, Texels(floats, out width));
             return BakeTexture(pixels, width);
+        }
+
+        // Shape entries at half precision, two to a texel, low half first: the shape part of
+        // a bake halves for an error of 1/2048 of each delta. The header goes negative, -1
+        // less the table's texel or -1 for none, so a bake from before reads as it did.
+        // logical: the float layout, its header the table's float index or 0.
+        internal static float[] Pack(float[] logical, int count, int blocks, out int width)
+        {
+            int start = 1 + count * FloatsPerVertex, halves = blocks * count * FloatsPerShapeVertex;
+            int table = (int) logical[0], tableLength = table > 0 ? (int) logical[table] : 0;
+            var words = new uint[(halves + 1) / 2];
+            for (int h = 0; h < halves; h++)
+                words[h >> 1] |= (uint) Mathf.FloatToHalf(logical[start + h]) << ((h & 1) * 16);
+            var texels = new float[Texels(start + words.Length + tableLength, out width)];
+            Array.Copy(logical, texels, start);
+            // Raw bytes: two halves read as one float can be a NaN pattern, which float maths may change.
+            Buffer.BlockCopy(words, 0, texels, start * 4, words.Length * 4);
+            if (table > 0) Array.Copy(logical, table, texels, start + words.Length, tableLength);
+            texels[0] = table > 0 ? -1 - (start + words.Length) : -1;
+            return texels;
+        }
+
+        // The float layout from either format. shapes: the slots, for a bake with no table.
+        internal static float[] Unpack(float[] texels, int count, int shapes)
+        {
+            if (texels[0] >= 0f) return texels;
+            int start = 1 + count * FloatsPerVertex, table = (int) -texels[0] - 1;
+            int blocks = table > 0 ? (table - start) * 2 / (count * FloatsPerShapeVertex) : shapes;
+            int halves = blocks * count * FloatsPerShapeVertex, tableLength = table > 0 ? (int) texels[table] : 0;
+            var words = new uint[(halves + 1) / 2];
+            Buffer.BlockCopy(texels, start * 4, words, 0, words.Length * 4);
+            var logical = new float[start + halves + tableLength];
+            Array.Copy(texels, logical, start);
+            for (int h = 0; h < halves; h++)
+                logical[start + h] = Mathf.HalfToFloat((ushort) (words[h >> 1] >> ((h & 1) * 16)));
+            if (table > 0) Array.Copy(texels, table, logical, start + halves, tableLength);
+            logical[0] = table > 0 ? start + halves : 0;
+            return logical;
         }
 
         // Texels for this many floats, as few rows as 8192 wide allows and each row no wider

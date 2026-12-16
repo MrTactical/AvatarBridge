@@ -30,6 +30,7 @@ namespace AvatarBridge.Regression
             try
             {
                 fail += Rule(Check);
+                fail += HalfRoundTrip(Check);
 
                 root = new GameObject("__YapsShapeFramesTest");
                 var bone = new GameObject("Plug").transform;
@@ -82,7 +83,10 @@ namespace AvatarBridge.Regression
                 var result = YapsBaker.Bake(skin, bone, Dir, null, out string failure, wanted, keepPixels: true);
                 fail += Check($"the strip bakes ({failure ?? "ok"})", result != null && result.Pixels != null);
                 if (result == null || result.Pixels == null) throw new Exception("no bake");
-                var px = result.Pixels;
+                fail += Check($"the shape entries are halves, two to a texel (header {result.Pixels[0]})", result.Pixels[0] < 0f);
+                var px = YapsBaker.Unpack(result.Pixels, result.VertexCount, result.Shapes.Count);
+                fail += Check($"...so the bake is smaller than its floats ({result.Pixels.Length} texels for {px.Length})",
+                    result.Pixels.Length < px.Length);
                 int total = result.VertexCount, first = result.First, slots = result.Shapes.Count;
                 int table = (int) px[0];
                 fail += Check($"the header points at a frame table ({table})", table > 0);
@@ -136,23 +140,33 @@ namespace AvatarBridge.Regression
                     }
                     UnityEngine.Object.DestroyImmediate(live);
                 }
-                fail += Check($"the bake read as the deform reads it lands on Unity's skin at 0 to 130 (worst {worstMm:0.0000} mm)", worstMm < 0.01f);
-                fail += Check($"...and turns the normals as Unity does (worst {worstDeg:0.000} deg)", worstDeg < 0.05f);
+                // Halves: up to 1/2048 of the 100 mm frame per axis, the bar twice that.
+                fail += Check($"the bake read as the deform reads it lands on Unity's skin at 0 to 130 (worst {worstMm:0.0000} mm)", worstMm < 0.11f);
+                fail += Check($"...and turns the normals as Unity does (worst {worstDeg:0.000} deg)", worstDeg < 0.1f);
 
                 // The include itself, on the GPU: every shaft vertex recovers the plug's own root.
+                // Read twice: the halves as baked, then the same values as floats, the format of
+                // every bake before halves, which must read as it did.
                 var readback = new Material(Shader.Find("Hidden/AvatarBridge/YapsRootReadback"));
                 YapsBaker.Apply(result, readback, true);
-                float worstRoot = 0f;
+                var asFloats = new float[YapsBaker.Texels(px.Length, out int floatWidth)];
+                Array.Copy(px, asFloats, px.Length);
+                var floatBake = YapsBaker.BakeTexture(asFloats, floatWidth);
+                float worstRoot = 0f, worstPair = 0f;
                 int refused = 0, read = 0;
                 foreach (float w in new[] { 0f, 20f, 35f, 47.5f, 60f, 80f, 100f, 130f })
                 {
                     foreach (string shape in wanted) skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex(shape), w);
                     readback.SetVector("_YAPS_ShapeWeights", new Vector4(w * 0.01f, w * 0.01f, w * 0.01f, 0f));
+                    readback.SetTexture("_YAPS_Bake", result.Bake);
                     var roots = HeldShapeFrameProbe.GpuRoots(skin, readback);
-                    if (roots == null) break;
+                    readback.SetTexture("_YAPS_Bake", floatBake);
+                    var asRead = HeldShapeFrameProbe.GpuRoots(skin, readback);
+                    if (roots == null || asRead == null) break;
                     read++;
                     for (int v = first + 1; v < first + total; v++)
                     {
+                        worstPair = Mathf.Max(worstPair, ((Vector3) roots[v] - (Vector3) asRead[v]).magnitude * 1000f);
                         float off = ((Vector3) roots[v] - result.Origin).magnitude * 1000f;
                         if (roots[v].w < 1.5f || off > 0.1f)
                             Debug.Log(Tag + $"  at {w} vertex {v}: root {roots[v].x:0.0000} {roots[v].y:0.0000} {roots[v].z:0.0000} recovered {roots[v].w}, plug origin {result.Origin:F4}");
@@ -161,12 +175,19 @@ namespace AvatarBridge.Regression
                     }
                 }
                 UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(floatBake);
                 fail += Check($"on the GPU the deform recovers the plug's root from every vertex at 0 to 130 " +
                               $"(worst {worstRoot:0.000} mm, {refused} refused, {read} of 8 weights read)", read == 8 && refused == 0 && worstRoot < 0.1f);
+                fail += Check($"...and reads the same values stored as floats alike (worst {worstPair:0.0000} mm apart)", read == 8 && worstPair < 0.001f);
 
                 // Two at once grows the bake for copied vertices; the frame table moves whole.
                 var from = new[] { first + 8, first + 9 };
-                var grown = YapsDuplicate.ExtendBake(px, total, first, from, slots, out _);
+                var packed = YapsDuplicate.ExtendBake(result.Pixels, total, first, from, slots, out _);
+                fail += Check("the grown bake keeps its halves", packed[0] < 0f);
+                var grown = YapsBaker.Unpack(packed, total + from.Length, slots);
+                var grownFloats = YapsDuplicate.ExtendBake(px, total, first, from, slots, out _);
+                fail += Check("...and a bake in floats grows in floats to the same values",
+                    grownFloats[0] >= 0f && Enumerable.Range(0, grown.Length).All(i => grownFloats[i] == grown[i]));
                 int blocks = (table - 1 - total * 10) / (total * 9);
                 int grownTotal = total + from.Length, grownTable = (int) grown[0];
                 int length = (int) px[table];
@@ -197,6 +218,41 @@ namespace AvatarBridge.Regression
         }
 
         // FrameShares against Unity's own blend, read off a vertex each frame moves along its own axis.
+        // Pack and Unpack over values from subnormal to the half range, an odd number of
+        // halves and a frame table: every value comes back rounded to the nearest half.
+        static int HalfRoundTrip(Func<string, bool, int> check)
+        {
+            const int count = 1, blocks = 3;
+            int start = 1 + count * 10, halves = blocks * count * 9;
+            var values = new[] { 0f, 1e-7f, -3e-6f, 6.1e-5f, 0.001f, -0.0123f, 0.05f, 0.0999f, 0.1f, -0.3333f, 1f, 2.71828f,
+                                 -17.5f, 123.456f, 1000.1f, -4096.7f, 30000.3f, 65504f, -0.06103f, 0.5f, 0.70711f, -1e-4f, 3e-5f,
+                                 7.77f, -0.00042f, 0.0625f, 0.125f };
+            var table = new[] { 4f, 0f, 3f, 2f };
+            var logical = new float[start + halves + table.Length];
+            for (int i = 1; i < start; i++) logical[i] = i * 0.1f;
+            Array.Copy(values, 0, logical, start, halves);
+            Array.Copy(table, 0, logical, start + halves, table.Length);
+            logical[0] = start + halves;
+            var texels = YapsBaker.Pack(logical, count, blocks, out _);
+            var back = YapsBaker.Unpack(texels, count, blocks);
+            int fail = check($"halves pack two to a texel ({texels.Length} texels for {logical.Length} floats)",
+                texels.Length == start + (halves + 1) / 2 + table.Length);
+            fail += check("...the base entries and the table come back exactly",
+                back.Length == logical.Length && back[0] == logical[0]
+                && Enumerable.Range(1, start - 1).All(i => back[i] == logical[i])
+                && Enumerable.Range(0, table.Length).All(i => back[start + halves + i] == table[i]));
+            // Nearest: half a step of the 11-bit significand, or of the subnormal step 2^-24.
+            float worst = 0f;
+            for (int i = 0; i < halves; i++)
+            {
+                float x = values[i], err = Mathf.Abs(back[start + i] - x);
+                float allowed = Mathf.Max(Mathf.Abs(x) * Mathf.Pow(2f, -11f), Mathf.Pow(2f, -25f)) * 1.0001f;
+                worst = Mathf.Max(worst, err / allowed);
+            }
+            fail += check($"...and each shape value rounds to the nearest half (worst {worst:0.000} of the allowed error)", worst <= 1f);
+            return fail;
+        }
+
         static int Rule(Func<string, bool, int> check)
         {
             var go = new GameObject("__frames");

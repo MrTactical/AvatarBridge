@@ -424,7 +424,7 @@ A held shape between two frames is folded in wrong the same way.
 - **Cost:** a change to the YAPS include (FreshCompileTimeTest, the body compile budget); old bakes
   read as before.
 
-### 77. Bake each shape only where it moves. Joe, 2026-12-15. MEASURED 2026-12-16: spans not worth it. Half precision QUEUED after 5.1.0 (Joe, 2026-12-16)
+### 77. Bake each shape only where it moves. Joe, 2026-12-15. Spans not worth it; half precision FIXED on dev for 5.1.0, NOT RELEASED (Joe, 2026-12-16)
 A bake stores every baked shape for every vertex in its range, 9 floats each, even where the shape
 moves nothing. A plush avatar's plug tested on 5.1.0 shows the cost: the whole mesh is the plug
 (7,771 vertices) and its sliders drive all 8 shapes, so item 76's range and shape choice saved
@@ -447,6 +447,16 @@ one part (the balls) moves none of the shaft, yet is stored over all of it.
   first. Joe, 2026-12-16: wanted, after 5.1.0 ships. In practice the error is 1/2048 of each
   delta (0.05 mm on a 10 cm one, under a hair and about 1/20 of a headset pixel at arm's length),
   only while a shape is on; the base block stays full precision and old bakes need no re-bake.
+- **Built (Joe moved it into 5.1.0):** plug shape entries are IEEE halves, two to a texel, low half
+  first; base entries and the frame table stay floats. Header -1 less the table's texel (-1 none), so
+  older bakes (header 0 or more) read as before. `YapsBaker.Pack`/`Unpack`; ExtendBake unpacks and
+  repacks; the deform decodes halves by hand (f16tof32 is shader model 5). A delta past 65504 keeps
+  that bake in floats. Socket bakes stay floats (small).
+- **Proof:** YapsShapeFramesTest: rounding is to nearest (worst 0.83 of the allowed error), read-back
+  0.021 mm from Unity's skin (bar 0.11), GPU roots 0.051 mm (bar 0.1), halves and the same values as
+  floats read 0.0000 mm apart on the GPU. BakeRangeTest pixel-identical. 32-test suite as baseline.
+  FreshCompileTimeTest 25.7/11.2/14.0 s (unchanged). Plush plug re-baked: 2.43 to 1.36 MiB, GPU
+  against CPU 0.000 mm on 5994 vertices, shape compare ratio 1.000. Independent review: no bugs.
 - **Cost:** a change to the YAPS include, so FreshCompileTimeTest and the body compile budget apply;
   old bakes must read as before (header defaults), as item 76's did.
 

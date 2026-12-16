@@ -76,11 +76,12 @@ namespace AvatarBridge.Regression
         // slots flipped for the second plug on a mesh.
         class Bake
         {
-            public Color32[] Px;
+            // The float layout, half precision shape entries unpacked.
+            public float[] Fl;
             public int First, Total, Shapes;
             public bool Lane2;
             public Vector4[] Packs;
-            public float F(int i) { var c = Px[i]; return BitConverter.ToSingle(new[] { c.r, c.g, c.b, c.a }, 0); }
+            public float F(int i) => Fl[i];
             public Vector3 F3(int i) => new Vector3(F(i), F(i + 1), F(i + 2));
             public int Entry(int v) => v - First >= 0 && v - First < Total ? v - First : -1;
             public float W(int s) { int k = Lane2 ? 15 ^ s : s; return Packs[k / 4][k % 4]; }
@@ -105,10 +106,14 @@ namespace AvatarBridge.Regression
 
             public Bake(Material m)
             {
-                Px = Pixels((Texture2D) m.GetTexture("_YAPS_Bake"));
                 First = m.HasProperty("_YAPS_BakeFirst") ? Mathf.Max((int) m.GetFloat("_YAPS_BakeFirst"), 0) : 0;
                 Total = (int) m.GetFloat("_YAPS_VertexCount");
                 Shapes = Mathf.Max((int) m.GetFloat("_YAPS_ShapeCount"), 0);
+                // Raw bytes into floats: a pair of halves can read as a NaN pattern.
+                var words = Pixels((Texture2D) m.GetTexture("_YAPS_Bake")).Select(c => (uint) (c.r | c.g << 8 | c.b << 16 | c.a << 24)).ToArray();
+                var raw = new float[words.Length];
+                Buffer.BlockCopy(words, 0, raw, 0, raw.Length * 4);
+                Fl = YapsBaker.Unpack(raw, Total, Shapes);
                 Lane2 = m.HasProperty("_YAPS_PlugLane") && m.GetFloat("_YAPS_PlugLane") > 0.5f;
                 Packs = new[] { "_YAPS_ShapeWeights", "_YAPS_ShapeWeights2", "_YAPS_ShapeWeights3", "_YAPS_ShapeWeights4" }
                     .Select(n => m.HasProperty(n) ? m.GetVector(n) : Vector4.zero).ToArray();

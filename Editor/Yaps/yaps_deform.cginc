@@ -99,11 +99,41 @@ inline uint YapsPackToUint(float4 rgba)
     return bytes.r | (bytes.g << 8) | (bytes.b << 16) | (bytes.a << 24);
 }
 
-inline float YapsReadFloat(uint index)
+inline uint YapsReadWord(uint index)
 {
     uint width = (uint) round(abs(1.0 / _YAPS_Bake_TexelSize.x));
     uint2 texel = uint2(index % width, index / width);
-    return asfloat(YapsPackToUint(_YAPS_Bake.Load(int3(texel, 0))));
+    return YapsPackToUint(_YAPS_Bake.Load(int3(texel, 0)));
+}
+
+inline float YapsReadFloat(uint index)
+{
+    return asfloat(YapsReadWord(index));
+}
+
+// IEEE halves in the low 16 bits, decoded by hand: f16tof32 needs shader model 5.
+inline float3 YapsHalves(uint3 h)
+{
+    uint3 e = (h >> 10) & 31, m = h & 1023;
+    float3 v = e == 0 ? m * exp2(-24.0) : asfloat(((e + 112) << 23) | (m << 13));
+    return (h & 0x8000) != 0 ? -v : v;
+}
+
+// A shape entry at half precision: nine halves from half number 'index' of the region at
+// texel 'start', two to a texel, low first. An odd entry starts in a texel's high half.
+void YapsReadHalves(uint start, uint index, out float3 position, out float3 normal, out float3 tangent)
+{
+    uint t = start + (index >> 1);
+    uint4 w = uint4(YapsReadWord(t), YapsReadWord(t + 1), YapsReadWord(t + 2), YapsReadWord(t + 3));
+    uint w4 = YapsReadWord(t + 4);
+    if ((index & 1) != 0)
+    {
+        w = (w >> 16) | (uint4(w.yzw, w4) << 16);
+        w4 >>= 16;
+    }
+    position = YapsHalves(uint3(w.x, w.x >> 16, w.y));
+    normal = YapsHalves(uint3(w.y >> 16, w.z, w.z >> 16));
+    tangent = YapsHalves(uint3(w.w, w.w >> 16, w4));
 }
 
 inline float3 YapsReadFloat3(uint index)
@@ -132,7 +162,10 @@ YapsVertex YapsReadBaked(uint bakeIndex)
     // move when the other's shape count does.
     uint flip = _YAPS_PlugLane > 0.5 ? 15u : 0u;
     // The header: where the frame table starts, 0 when every slot is one frame at 100.
-    uint table = (uint) YapsReadFloat(0);
+    // Negative when the shape entries are halves: -1 less the table's texel, -1 for none.
+    float header = YapsReadFloat(0);
+    bool halves = header < 0;
+    uint table = halves ? (uint) (-header) - 1 : (uint) header;
     [loop]
     for (int s = -1; s < shapeCount; s++)
     {
@@ -173,10 +206,22 @@ YapsVertex YapsReadBaked(uint bakeIndex)
         {
             float share = r == 0 ? shareA : shareB;
             if (share == 0) continue;
-            if (s >= 0) at = block + (r == 0 ? blockA : blockB) * total * 9 + bakeIndex * 9;
-            baked.position += YapsReadFloat3(at) * share;
-            baked.normal += YapsReadFloat3(at + 3) * share;
-            baked.tangent += YapsReadFloat3(at + 6) * share;
+            uint entry = (r == 0 ? blockA : blockB) * total + bakeIndex;
+            float3 position, normal, tangent;
+            if (s >= 0 && halves)
+            {
+                YapsReadHalves(block, entry * 9, position, normal, tangent);
+            }
+            else
+            {
+                if (s >= 0) at = block + entry * 9;
+                position = YapsReadFloat3(at);
+                normal = YapsReadFloat3(at + 3);
+                tangent = YapsReadFloat3(at + 6);
+            }
+            baked.position += position * share;
+            baked.normal += normal * share;
+            baked.tangent += tangent * share;
         }
     }
 
