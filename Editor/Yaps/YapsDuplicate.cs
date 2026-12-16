@@ -216,7 +216,12 @@ namespace AvatarBridge
         public static float[] ExtendBake(float[] floats, int count, int first, int[] from, int shapes, out int width)
         {
             int total = count + from.Length;
-            int used = 1 + total * 10 + shapes * total * 9;
+            // A frame table (the header says where) follows the slots' earlier frames, and
+            // moves whole: its first float is its length.
+            int table = (int) floats[0];
+            int blocks = table > 0 ? (table - 1 - count * 10) / (count * 9) : shapes;
+            int tableLength = table > 0 ? (int) floats[table] : 0;
+            int used = 1 + total * 10 + blocks * total * 9 + tableLength;
             var to = new float[YapsBaker.Texels(used, out width)];
             Array.Copy(floats, to, 1 + count * 10);
             for (int i = 0; i < from.Length; i++)
@@ -224,7 +229,12 @@ namespace AvatarBridge
                 Array.Copy(floats, 1 + (from[i] - first) * 10, to, 1 + (count + i) * 10, 9);
                 to[1 + (count + i) * 10 + 9] = 1;
             }
-            for (int s = 0; s < shapes; s++)
+            if (table > 0)
+            {
+                to[0] = 1 + total * 10 + blocks * total * 9;
+                Array.Copy(floats, table, to, (int) to[0], tableLength);
+            }
+            for (int s = 0; s < blocks; s++)
             {
                 int was = 1 + count * 10 + s * count * 9, now = 1 + total * 10 + s * total * 9;
                 Array.Copy(floats, was, to, now, count * 9);
