@@ -52,21 +52,17 @@ namespace AvatarBridge.Regression
                     Compare(r, m);
                     if (Arg("-rebake") == null) continue;
 
-                    // Baked again by this build, into the materials the
-                    // prefab ships, so the bend tester reads the new bake.
+                    // Baked again by this build the way the plug's own Bake button does it: its
+                    // shapes, axis, slot, length and copies. A bare YapsBaker.Bake took every shape
+                    // and measured a 0.449 m tongue at 0.195.
                     var plug = plugs.First(p => p.Target == r);
-                    string dir = System.IO.Path.GetDirectoryName(path).Replace("\\", "/") + "/YAPS";
-                    var result = YapsBaker.Bake(r, plug.transform, dir, null, out string failure);
-                    if (result == null) throw new Exception("rebake failed: " + failure);
-                    foreach (var mat in r.sharedMaterials.Where(x => x != null && x.HasProperty("_YAPS_Bake")))
-                    {
-                        YapsBaker.Apply(result, mat, true);
-                        EditorUtility.SetDirty(mat);
-                    }
+                    var outcome = YapsNativeBuilder.Bake(plug);
+                    if (!outcome.Ok) throw new Exception("rebake failed: " + outcome.Message);
                     AssetDatabase.SaveAssets();
-                    Log($"rebaked: {result.VertexCount} vertices, {result.Shapes.Count} shape(s), texture {AssetDatabase.GetAssetPath(result.Bake)}");
-                    Measure(r, m, "rebaked", false);
-                    Compare(r, m);
+                    var rebaked = r.sharedMaterials.FirstOrDefault(x => x != null && x.HasProperty("_YAPS_Bake") && x.GetTexture("_YAPS_Bake") != null) ?? m;
+                    Log($"rebaked as its Bake button does: {plug.bakedShapes.Count} shape(s), length {outcome.Length:0.###} m, material {rebaked.name}");
+                    Measure(r, rebaked, "rebaked", false);
+                    Compare(r, rebaked);
                 }
             }
             catch (Exception e)
