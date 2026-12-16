@@ -94,6 +94,11 @@ namespace AvatarBridge.Regression
                 YapsOwner.Relays(avatar);
             }
             if (Swap != null) skin.sharedMaterials = skin.sharedMaterials.Select(Swap).ToArray();
+            // -ghostWeight "Shape=50,..." bends at partial shape weight, where a shape's normal shrink tore the plug.
+            string weights = Arg("-ghostWeight");
+            if (weights != null)
+                foreach (var m in skin.sharedMaterials.Where(x => x != null && x.HasProperty("_YAPS_ShapeWeights")).ToArray())
+                    HeldShapeFrameProbe.Weigh(skin, m, plug, weights);
             var relay = avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(r => YapsAtlas.IsRelay(r.sharedMaterial));
             Log(relay == null ? "no light relay built" : $"relay \"{relay.name}\" under \"{relay.transform.parent.name}\": bounds {relay.bounds.center:F3} {relay.bounds.size:F3}, the plug's {skin.bounds.center:F3} {skin.bounds.size:F3}");
             skin.updateWhenOffscreen = true;

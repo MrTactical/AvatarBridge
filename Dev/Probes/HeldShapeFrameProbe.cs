@@ -268,7 +268,7 @@ namespace AvatarBridge.Regression
             Restore(r, held);
         }
 
-        static Material Weigh(SkinnedMeshRenderer r, Material m, AvatarBridge.Yaps.YapsPlug plug, string set)
+        internal static Material Weigh(SkinnedMeshRenderer r, Material m, AvatarBridge.Yaps.YapsPlug plug, string set)
         {
             var copy = new Material(m) { name = m.name + " (weighed)" };
             bool lane2 = copy.HasProperty("_YAPS_PlugLane") && copy.GetFloat("_YAPS_PlugLane") > 0.5f;
@@ -322,6 +322,9 @@ namespace AvatarBridge.Regression
 
             r.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
             r.updateWhenOffscreen = true;
+            // A second render in the same editor frame reused the first state's skin.
+            r.enabled = false;
+            r.enabled = true;
             var camera = new GameObject("probe camera").AddComponent<Camera>();
             var target = RenderTexture.GetTemporary(64, 64, 24);
             try
