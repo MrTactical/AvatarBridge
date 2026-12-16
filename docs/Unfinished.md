@@ -441,7 +441,7 @@ one part (the balls) moves none of the shaft, yet is stored over all of it.
   per-vertex list would save 31% of its shape entries (62,168 stored, 43,012 moved), at a read per
   vertex. Not built: a shader change for 7% on the case that asked for it.
 - **Better candidate, not started:** shape deltas at half precision, two to a texel. Halves the
-  shape part of every bake, the plush's included (about 2.43 to 1.3 MiB), with a relative error of
+  shape part of every bake, the plush's included (about 2.43 to 1.4 MiB: 10 + 72/2 floats per vertex instead of 82), with a relative error of
   1/2048 (0.05 mm on a 10 cm delta). Needs: a header flag so old bakes read as before, the deform's
   shape read unpacking two halves (`f16tof32`), and the bake-against-skin test at a tolerance set
   first. Joe, 2026-12-16: wanted, after 5.1.0 ships. In practice the error is 1/2048 of each
