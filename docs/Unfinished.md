@@ -349,8 +349,16 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
 - **Measure before merging:** `HeldShapeFrameProbe` prints the current formula and the divided one
   side by side (`-yapsWeight` sets a shape on the renderer and its slot); a slider plug at 50 and
   the tongue at 50, then the bend probe on a build with the fix, then FreshCompileTimeTest.
-- The socket deform (`yaps_socket.cginc`) scales offsets by the live normal's length the same way;
-  check it with a socket stage at partial weight.
+  The bend probe's `-ghostWeight` bends at a partial weight.
+- **Measured 2026-12-16:** a slider plug with every shape at 50 reads 0.0 mm off under both
+  formulas and bends 6/6 PASS on 5.1.0, but its shapes carry no normal deltas, so it cannot show
+  this. The proof needs a single-frame shape that turns normals; a tongue's in-between frames mix
+  in item 78.
+- The socket deform (`yaps_socket.cginc`) scales its stage offsets by the live normal's length the
+  same way, so an avatar shape turning the socket mesh's normals shrinks that vertex's offsets
+  (0.71 at half a 90 degree turn). No tear: nothing is placed from a root, and the offsets are
+  centimetres. The socket bakes no avatar shapes, so there is no baked length to divide out.
+  Leave it unless it is seen.
 - A REST normal off unit length would leak through the draft: the bake stores rest normals at unit
   length, so a mesh normal 10% long places its vertex 10% far. Storing rest normal and deltas at
   their own length over the bake's median skin scale (one divisor, not each rest length) would
