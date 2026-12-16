@@ -420,7 +420,7 @@ A held shape between two frames is folded in wrong the same way.
 - **Cost:** a change to the YAPS include (FreshCompileTimeTest, the body compile budget); old bakes
   read as before.
 
-### 77. Bake each shape only where it moves. Joe, 2026-12-15. QUEUED, not started
+### 77. Bake each shape only where it moves. Joe, 2026-12-15. MEASURED 2026-12-16: spans not worth it; Joe decides on half precision
 A bake stores every baked shape for every vertex in its range, 9 floats each, even where the shape
 moves nothing. A plush avatar's plug tested on 5.1.0 shows the cost: the whole mesh is the plug
 (7,771 vertices) and its sliders drive all 8 shapes, so item 76's range and shape choice saved
@@ -430,8 +430,17 @@ one part (the balls) moves none of the shaft, yet is stored over all of it.
   outside that span skips the shape. Cheap in the shader (one compare per shape) and a large cut
   when a shape's vertices sit together in index order, as a separate part of the mesh usually does.
   An index list per shape would cut more for scattered shapes but costs a read per vertex.
-- **Measure first:** per shape, the moved-vertex count against its index span, on the corpus
-  bakes and this plush, so the saving is a number before any shader changes.
+- **Measured** (each distinct bake once, from the bake files and their materials): over the 21
+  5.1 plug bakes in the corpus project, spans would cut 10.68 MiB to 8.36 (22%); on the plush plug
+  that raised this, 2.43 to 2.27 (7%), because each of its shapes' moved vertices run from near the
+  first index to near the last (spans of 7,771, 7,721 and 3,075 entries of 7,771). Even an exact
+  per-vertex list would save 31% of its shape entries (62,168 stored, 43,012 moved), at a read per
+  vertex. Not built: a shader change for 7% on the case that asked for it.
+- **Better candidate, not started:** shape deltas at half precision, two to a texel. Halves the
+  shape part of every bake, the plush's included (about 2.43 to 1.3 MiB), with a relative error of
+  1/2048 (0.05 mm on a 10 cm delta). Needs: a header flag so old bakes read as before, the deform's
+  shape read unpacking two halves (`f16tof32`), and the bake-against-skin test at a tolerance set
+  first. Joe's call.
 - **Cost:** a change to the YAPS include, so FreshCompileTimeTest and the body compile budget apply;
   old bakes must read as before (header defaults), as item 76's did.
 
