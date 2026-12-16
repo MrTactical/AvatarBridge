@@ -342,7 +342,16 @@ namespace AvatarBridge
             // The mesh reaching the vertex shader has blendshapes applied and
             // the bake is the rest pose; the deltas let the shader rebuild it.
             var shapes = CaptureShapes(mesh, skin, toPlug, activeWeights, placements, out var shapeNames,
-                out var movingShapes, wantedShapes, objectFrame ? null : fedShapes, !objectFrame, out var leftOut, out var topMovers);
+                out var movingShapes, wantedShapes, objectFrame ? null : fedShapes, !objectFrame, out var leftOut, out var topMovers,
+                out var frameWeights, out var earlierFrames);
+            // A baked shape's delta for vertex i at material weight w, frames and all.
+            Vector3 ShapeAt(int s, int i, float w)
+            {
+                var share = FrameShares(frameWeights[s], w * 100f);
+                var d = shapes[s][i * 3] * share[share.Length - 1];
+                for (int f = 0; f < earlierFrames[s].Count; f++) d += earlierFrames[s][f][i * 3] * share[f];
+                return d;
+            }
 
             // Shape offsets are at bake size, vertices at live size; the skin
             // scale lets the shader carry them across.
@@ -374,7 +383,7 @@ namespace AvatarBridge
                 sitting = (Vector3[]) positions.Clone();
                 for (int s = 0; s < shapes.Count; s++)
                     if (heldWeights[s] != 0f)
-                        for (int i = 0; i < count; i++) sitting[i] += shapes[s][i * 3] * heldWeights[s];
+                        for (int i = 0; i < count; i++) sitting[i] += ShapeAt(s, i, heldWeights[s]);
                 float sittingLength = 0f;
                 for (int i = 0; i < count; i++)
                     if (activeWeights[i] > 0.001f) sittingLength = Mathf.Max(sittingLength, sitting[i].z);
@@ -404,7 +413,8 @@ namespace AvatarBridge
             }
             if (first < 0) { first = 0; last = count - 1; }
             int entries = last - first + 1;
-            var texture = WriteTexture(positions, normals, tangents, activeWeights, first, entries, shapes, out var pixels);
+            var texture = WriteTexture(positions, normals, tangents, activeWeights, first, entries, shapes,
+                objectFrame ? null : frameWeights, earlierFrames, out var pixels);
             Directory.CreateDirectory(outputDir);
             // Named for the plug, never numbered: a unique path left ten MB per
             // reconvert. The parent is in the name because same-named meshes
@@ -432,7 +442,13 @@ namespace AvatarBridge
                         break;
                     }
                     float far = Mathf.Abs(p.z) + new Vector2(p.x, p.y).magnitude;
-                    foreach (var block in shapes) far += block[i * 3].magnitude;
+                    // An in-between frame can reach further than the last.
+                    for (int s = 0; s < shapes.Count; s++)
+                    {
+                        float reach = shapes[s][i * 3].magnitude;
+                        foreach (var block in earlierFrames[s]) reach = Mathf.Max(reach, block[i * 3].magnitude);
+                        far += reach;
+                    }
                     fit = Mathf.Max(fit, far);
                 }
             }
@@ -1056,13 +1072,15 @@ namespace AvatarBridge
         static List<Vector3[]> CaptureShapes(Mesh mesh, SkinnedMeshRenderer skin, Matrix4x4 toPlug,
             List<float> active, List<Matrix4x4> placements, out List<string> names,
             out List<string> movers, IList<string> wanted, ISet<string> fed, bool plug, out List<string> leftOut,
-            out List<string> topMovers)
+            out List<string> topMovers, out List<float[]> frameWeights, out List<List<Vector3[]>> earlierFrames)
         {
-            names = new List<string>();
+            var namesOut = names = new List<string>();
             movers = new List<string>();
             leftOut = new List<string>();
             topMovers = new List<string>();
             var captured = new List<Vector3[]>();
+            var weightsOut = frameWeights = new List<float[]>();
+            var earlierOut = earlierFrames = new List<List<Vector3[]>>();
             if (mesh.blendShapeCount == 0)
             {
                 return captured;
@@ -1075,6 +1093,38 @@ namespace AvatarBridge
             var restN = mesh.normals;
             var restT = mesh.tangents;
             var scored = new List<(float moved, int index)>();
+
+            // One frame's deltas in the plug frame. Directions: rotation only, or the delta
+            // moves by the frame's origin.
+            Vector3[] Block(int index, int frame)
+            {
+                mesh.GetBlendShapeFrameVertices(index, frame, deltaP, deltaN, deltaT);
+                var block = new Vector3[count * 3];
+                for (int i = 0; i < count; i++)
+                {
+                    var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
+                    block[i * 3 + 0] = toPlug.MultiplyVector(place.MultiplyVector(deltaP[i]));
+                    block[i * 3 + 1] = DirectionDelta(toPlug, place, RestNormal(restN, i), deltaN[i]);
+                    block[i * 3 + 2] = DirectionDelta(toPlug, place, RestTangent(restT, i), deltaT[i]);
+                }
+                return block;
+            }
+
+            // The slot holds the last frame. A plug also keeps its frame weights and the
+            // frames before the last, which its deform blends as Unity does; a socket's
+            // stages read the last frame scaled.
+            void Capture(int index)
+            {
+                int frames = mesh.GetBlendShapeFrameCount(index);
+                captured.Add(Block(index, frames - 1));
+                namesOut.Add(mesh.GetBlendShapeName(index));
+                var weights = FrameWeights(mesh, index);
+                weightsOut.Add(weights);
+                var earlier = new List<Vector3[]>();
+                if (plug && !Plain(weights))
+                    for (int f = 0; f < frames - 1; f++) earlier.Add(Block(index, f));
+                earlierOut.Add(earlier);
+            }
 
             // How far a shape moves the plug's own vertices.
             float Moved(int s)
@@ -1117,21 +1167,7 @@ namespace AvatarBridge
                     }
                     picked.Add((1f, index));
                 }
-                foreach (var (_, index) in picked)
-                {
-                    int frames = mesh.GetBlendShapeFrameCount(index);
-                    mesh.GetBlendShapeFrameVertices(index, frames - 1, deltaP, deltaN, deltaT);
-                    var block = new Vector3[count * 3];
-                    for (int i = 0; i < count; i++)
-                    {
-                        var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
-                        block[i * 3 + 0] = toPlug.MultiplyVector(place.MultiplyVector(deltaP[i]));
-                        block[i * 3 + 1] = DirectionDelta(toPlug, place, RestNormal(restN, i), deltaN[i]);
-                        block[i * 3 + 2] = DirectionDelta(toPlug, place, RestTangent(restT, i), deltaT[i]);
-                    }
-                    captured.Add(block);
-                    names.Add(mesh.GetBlendShapeName(index));
-                }
+                foreach (var (_, index) in picked) Capture(index);
                 return captured;
             }
 
@@ -1164,24 +1200,40 @@ namespace AvatarBridge
                 .Take(MaxShapes)
                 .OrderBy(x => x.index);
 
-            foreach (var (_, index) in chosen)
-            {
-                int frames = mesh.GetBlendShapeFrameCount(index);
-                mesh.GetBlendShapeFrameVertices(index, frames - 1, deltaP, deltaN, deltaT);
-                var block = new Vector3[count * 3];
-                for (int i = 0; i < count; i++)
-                {
-                    // Directions: rotation only, or the delta moves by the frame's origin.
-                    var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
-                    block[i * 3 + 0] = toPlug.MultiplyVector(place.MultiplyVector(deltaP[i]));
-                    block[i * 3 + 1] = DirectionDelta(toPlug, place, RestNormal(restN, i), deltaN[i]);
-                    block[i * 3 + 2] = DirectionDelta(toPlug, place, RestTangent(restT, i), deltaT[i]);
-                }
-                captured.Add(block);
-                names.Add(mesh.GetBlendShapeName(index));
-            }
+            foreach (var (_, index) in chosen) Capture(index);
             return captured;
         }
+
+        // Each frame's share of a shape at weight u, as Unity skins it (measured, BakeMesh
+        // and GPU alike): u clamped to 0..last frame, scaled from 0 below the first frame,
+        // the two frames either side above it. The deform reads the same rule.
+        public static float[] FrameShares(float[] frameWeights, float u)
+        {
+            int k = frameWeights.Length;
+            var share = new float[k];
+            u = Mathf.Clamp(u, 0f, frameWeights[k - 1]);
+            if (u <= frameWeights[0])
+            {
+                share[0] = frameWeights[0] > 0f ? u / frameWeights[0] : 1f;
+                return share;
+            }
+            for (int f = 1; f < k; f++)
+            {
+                if (u > frameWeights[f]) continue;
+                float t = (u - frameWeights[f - 1]) / Mathf.Max(frameWeights[f] - frameWeights[f - 1], 1e-6f);
+                share[f - 1] = 1f - t;
+                share[f] = t;
+                return share;
+            }
+            share[k - 1] = 1f;
+            return share;
+        }
+
+        static float[] FrameWeights(Mesh mesh, int s) =>
+            Enumerable.Range(0, mesh.GetBlendShapeFrameCount(s)).Select(f => mesh.GetBlendShapeFrameWeight(s, f)).ToArray();
+
+        // A shape the deform reads as weight times its block: one frame, at 100.
+        static bool Plain(float[] frameWeights) => frameWeights.Length == 1 && Mathf.Abs(frameWeights[0] - 100f) < 1e-4f;
 
         // In the units the unit-length rest vector is stored in. Turned by the
         // matrices alone it carried their unit scale: at 0.07 a 90 degree turn
@@ -1198,8 +1250,8 @@ namespace AvatarBridge
 
         // Held weights, split by what the shader can see. A baked shape keeps
         // its weight on the material; any other held shape is folded into the
-        // rest pose, the same turn as a shape block. Returns how many were held.
-        // ponytail: last frame scaled by weight, exact only for one-frame shapes.
+        // rest pose, the same turn as a shape block, each frame at its share. Returns how
+        // many were held.
         static int HoldShapes(Mesh mesh, SkinnedMeshRenderer skin, Matrix4x4 toPlug,
             List<Matrix4x4> placements, List<string> baked,
             Vector3[] positions, Vector3[] normals, Vector3[] tangents, out float[] bakedWeights)
@@ -1226,18 +1278,23 @@ namespace AvatarBridge
                 dp ??= new Vector3[count];
                 dn ??= new Vector3[count];
                 dt ??= new Vector3[count];
-                mesh.GetBlendShapeFrameVertices(s, mesh.GetBlendShapeFrameCount(s) - 1, dp, dn, dt);
                 restN ??= mesh.normals;
                 restT ??= mesh.tangents;
-                for (int i = 0; i < count; i++)
+                var share = FrameShares(FrameWeights(mesh, s), w * 100f);
+                for (int f = 0; f < share.Length; f++)
                 {
-                    var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
-                    positions[i] += toPlug.MultiplyVector(place.MultiplyVector(dp[i])) * w;
-                    // Summed, never renormalised, as skinning sums them: the shader divides the
-                    // live normal's length by this one's for skin scale, and takes direction
-                    // from the whole sum once baked shapes join it.
-                    normals[i] += DirectionDelta(toPlug, place, RestNormal(restN, i), dn[i]) * w;
-                    tangents[i] += DirectionDelta(toPlug, place, RestTangent(restT, i), dt[i]) * w;
+                    if (share[f] == 0f) continue;
+                    mesh.GetBlendShapeFrameVertices(s, f, dp, dn, dt);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var place = i < placements.Count ? placements[i] : Matrix4x4.identity;
+                        positions[i] += toPlug.MultiplyVector(place.MultiplyVector(dp[i])) * share[f];
+                        // Summed, never renormalised, as skinning sums them: the shader divides the
+                        // live normal's length by this one's for skin scale, and takes direction
+                        // from the whole sum once baked shapes join it.
+                        normals[i] += DirectionDelta(toPlug, place, RestNormal(restN, i), dn[i]) * share[f];
+                        tangents[i] += DirectionDelta(toPlug, place, RestTangent(restT, i), dt[i]) * share[f];
+                    }
                 }
             }
             return held;
@@ -1324,15 +1381,37 @@ namespace AvatarBridge
 
         // Vertices first to first + count - 1 only, the ids the shader reads.
         static Texture2D WriteTexture(Vector3[] positions, Vector3[] normals, Vector3[] tangents,
-            List<float> active, int first, int count, List<Vector3[]> shapes, out float[] pixels)
+            List<float> active, int first, int count, List<Vector3[]> shapes,
+            List<float[]> frameWeights, List<List<Vector3[]>> earlierFrames, out float[] pixels)
         {
-            int floats = 1 + count * FloatsPerVertex + shapes.Count * count * FloatsPerShapeVertex;
+            // The frame table, for slots the deform cannot read as weight times their block:
+            // its length, each slot's record (0 plain), then the records, each its frame count,
+            // frame weights and the block of its first earlier frame. Offsets count from the
+            // table's start so it moves whole; the header holds where it starts, 0 for none.
+            var table = new List<float>();
+            var earlier = new List<Vector3[]>();
+            if (frameWeights != null && frameWeights.Any(w => !Plain(w)))
+            {
+                table.AddRange(new float[1 + shapes.Count]);
+                for (int s = 0; s < shapes.Count; s++)
+                {
+                    if (Plain(frameWeights[s])) continue;
+                    table[1 + s] = table.Count;
+                    table.Add(frameWeights[s].Length);
+                    table.AddRange(frameWeights[s]);
+                    table.Add(shapes.Count + earlier.Count);
+                    earlier.AddRange(earlierFrames[s]);
+                }
+                table[0] = table.Count;
+            }
+            int blockFloats = 1 + count * FloatsPerVertex + (shapes.Count + earlier.Count) * count * FloatsPerShapeVertex;
+            int floats = blockFloats + table.Count;
             // One float per RGBA32 pixel, uploaded as raw bytes: red is the
             // least significant byte, as the shader reads it.
             pixels = new float[Texels(floats, out int width)];
 
             int at = 0;
-            Write(pixels, ref at, 0f);   // header
+            Write(pixels, ref at, table.Count > 0 ? blockFloats : 0f);   // header
             for (int i = first; i < first + count; i++)
             {
                 Write(pixels, ref at, positions[i].x);
@@ -1349,8 +1428,8 @@ namespace AvatarBridge
 
             // Shape blocks follow the base one, nine floats a vertex. The shader
             // finds block s at 1 + count*10 + s*count*9, which is why the vertex
-            // count has to be on the material.
-            foreach (var block in shapes)
+            // count has to be on the material. Earlier frames follow the slots.
+            foreach (var block in shapes.Concat(earlier))
             {
                 for (int i = first; i < first + count; i++)
                 {
@@ -1363,6 +1442,7 @@ namespace AvatarBridge
                     }
                 }
             }
+            foreach (float f in table) Write(pixels, ref at, f);
 
             return BakeTexture(pixels, width);
         }

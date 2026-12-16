@@ -1184,8 +1184,9 @@ SPS or YAPS), and the **Show** filter at the top keeps only one system's knobs.
 - **Shapes it follows.** The bend follows a blendshape only when the material is given its weight,
   and only an animation can give it. So the bake keeps the shapes your animations drive that move
   the plug, up to sixteen, and names the rest in the bake message. A shape held at a weight stays in
-  the plug's rest shape. Lip sync, blink and face tracking move shapes themselves, outside the
-  animator, so a plug cannot follow those.
+  the plug's rest shape. A shape with in-between frames is followed frame by frame, as Unity blends
+  it; bakes from before 5.1 follow only its last frame. Lip sync, blink and face tracking move
+  shapes themselves, outside the animator, so a plug cannot follow those.
 - **Length is measured as the mesh is set.** The bake measures the shaft with its blendshapes at
   the weights they hold on the renderer. The reach to a socket, the grip and the swell are all
   fractions of that length, so a plug that is only used with a slider high, say from 52 to 100,

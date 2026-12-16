@@ -52,21 +52,17 @@ namespace AvatarBridge.Regression
                     Compare(r, m);
                     if (Arg("-rebake") == null) continue;
 
-                    // Baked again by this build, into the materials the
-                    // prefab ships, so the bend tester reads the new bake.
+                    // Baked again by this build the way the plug's own Bake button does it: its
+                    // shapes, axis, slot, length and copies. A bare YapsBaker.Bake took every shape
+                    // and measured a 0.449 m tongue at 0.195.
                     var plug = plugs.First(p => p.Target == r);
-                    string dir = System.IO.Path.GetDirectoryName(path).Replace("\\", "/") + "/YAPS";
-                    var result = YapsBaker.Bake(r, plug.transform, dir, null, out string failure);
-                    if (result == null) throw new Exception("rebake failed: " + failure);
-                    foreach (var mat in r.sharedMaterials.Where(x => x != null && x.HasProperty("_YAPS_Bake")))
-                    {
-                        YapsBaker.Apply(result, mat, true);
-                        EditorUtility.SetDirty(mat);
-                    }
+                    var outcome = YapsNativeBuilder.Bake(plug);
+                    if (!outcome.Ok) throw new Exception("rebake failed: " + outcome.Message);
                     AssetDatabase.SaveAssets();
-                    Log($"rebaked: {result.VertexCount} vertices, {result.Shapes.Count} shape(s), texture {AssetDatabase.GetAssetPath(result.Bake)}");
-                    Measure(r, m, "rebaked", false);
-                    Compare(r, m);
+                    var rebaked = r.sharedMaterials.FirstOrDefault(x => x != null && x.HasProperty("_YAPS_Bake") && x.GetTexture("_YAPS_Bake") != null) ?? m;
+                    Log($"rebaked as its Bake button does: {plug.bakedShapes.Count} shape(s), length {outcome.Length:0.###} m, material {rebaked.name}");
+                    Measure(r, rebaked, "rebaked", false);
+                    Compare(r, rebaked);
                 }
             }
             catch (Exception e)
@@ -89,6 +85,23 @@ namespace AvatarBridge.Regression
             public int Entry(int v) => v - First >= 0 && v - First < Total ? v - First : -1;
             public float W(int s) { int k = Lane2 ? 15 ^ s : s; return Packs[k / 4][k % 4]; }
             public int Shape(int s, int e) => 1 + Total * 10 + s * Total * 9 + e * 9;
+            // The blocks slot s reads at material weight w and their shares, as the deform:
+            // the header's frame table, else the slot's block at the weight clamped to 0..1.
+            public List<(int block, float share)> Reads(int s, float w)
+            {
+                var reads = new List<(int, float)>();
+                if (w <= 0.0001f) return reads;
+                int table = (int) F(0);
+                int record = table > 0 ? (int) F(table + 1 + s) : 0;
+                if (record == 0) { reads.Add((s, Mathf.Clamp01(w))); return reads; }
+                record += table;
+                int frames = (int) F(record);
+                int earlier = (int) F(record + frames + 1);
+                var share = YapsBaker.FrameShares(Enumerable.Range(0, frames).Select(f => F(record + 1 + f)).ToArray(), w * 100f);
+                for (int f = 0; f < frames; f++)
+                    if (share[f] != 0f) reads.Add((f + 1 == frames ? s : earlier + f, share[f]));
+                return reads;
+            }
 
             public Bake(Material m)
             {
@@ -165,14 +178,13 @@ namespace AvatarBridge.Regression
                 float active = b.F(at + 9);
                 var shaped = Vector3.zero;
                 for (int s = 0; s < b.Shapes; s++)
-                {
-                    float w = W(s);
-                    if (Mathf.Abs(w) <= 0.0001f) continue;
-                    int sa = b.Shape(s, e);
-                    shaped += b.F3(sa) * w;
-                    bn += b.F3(sa + 3) * w;
-                    bt += b.F3(sa + 6) * w;
-                }
+                    foreach (var (block, w) in b.Reads(s, W(s)))
+                    {
+                        int sa = b.Shape(block, e);
+                        shaped += b.F3(sa) * w;
+                        bn += b.F3(sa + 3) * w;
+                        bt += b.F3(sa + 6) * w;
+                    }
                 bp += shaped;
                 if (active <= 0) { inactive++; continue; }
                 if (bp.z < 0) { behind++; continue; }
@@ -212,6 +224,15 @@ namespace AvatarBridge.Regression
             float Dev(int v) => (roots[v] - reference).magnitude * 1000f;
             var reference2 = new Vector3(Median(basis.Select(v => roots2[v].x)), Median(basis.Select(v => roots2[v].y)), Median(basis.Select(v => roots2[v].z)));
             float Dev2(int v) => (roots2[v] - reference2).magnitude * 1000f;
+            // The include itself on the GPU over the same skin, against this mirror's root.
+            // Released, the material still holds its weights, so only as shipped.
+            var gpu = release ? null : GpuRoots(r, m);
+            if (gpu != null)
+            {
+                var gd = all.Select(v => (new Vector3(gpu[v].x, gpu[v].y, gpu[v].z) - roots2[v]).magnitude * 1000f).OrderBy(x => x).ToList();
+                Log($"  {label}: GPU deform roots against the CPU's (normal length divided out), {gd.Count} vertices: median {Pct(gd, 0.5f):0.000} mm, " +
+                    $"99% {Pct(gd, 0.99f):0.000} mm, max {gd.LastOrDefault():0.000} mm; recovery refused on the GPU {all.Count(v => gpu[v].w < 1.5f)}");
+            }
             string Fixed(IEnumerable<int> vs)
             {
                 var d2 = vs.Select(Dev2).OrderBy(x => x).ToList();
@@ -304,6 +325,55 @@ namespace AvatarBridge.Regression
             if (l.Count == 0) return "none";
             return string.Join(", ", l.GroupBy(f => Mathf.Clamp(Mathf.FloorToInt(f * 10f), 0, 10)).OrderBy(g => g.Key)
                 .Select(g => $"{g.Count()} at {g.Key * 10}%"));
+        }
+
+        // Each vertex's root as the deform include recovers it on the GPU: YapsRootReadback
+        // runs it over the renderer's skin buffer. Null when the shader or buffer is missing.
+        internal static Vector4[] GpuRoots(SkinnedMeshRenderer r, Material m)
+        {
+            var shader = Shader.Find("Hidden/AvatarBridge/YapsRootReadback");
+            if (shader == null || !shader.isSupported) { Log("  no GPU root readback: YapsRootReadback.shader missing or unsupported"); return null; }
+            var probe = new Material(shader);
+            probe.CopyPropertiesFromMaterial(m);
+            var camera = new GameObject("probe camera").AddComponent<Camera>();
+            var target = RenderTexture.GetTemporary(8, 8, 0);
+            var roots = new ComputeBuffer(r.sharedMesh.vertexCount, 16);
+            var was = RenderTexture.active;
+            try
+            {
+                r.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
+                r.enabled = false;
+                r.enabled = true;
+                var bounds = r.bounds;
+                camera.transform.position = bounds.center - Vector3.forward * (bounds.extents.magnitude * 3f + 1f);
+                camera.transform.LookAt(bounds.center);
+                camera.targetTexture = target;
+                camera.Render();
+                using (var skin = r.GetVertexBuffer())
+                {
+                    if (skin == null) { Log("  no GPU root readback: no skin buffer"); return null; }
+                    probe.SetBuffer("_Skin", skin);
+                    probe.SetFloat("_Stride", skin.stride);
+                    RenderTexture.active = target;
+                    Graphics.ClearRandomWriteTargets();
+                    Graphics.SetRandomWriteTarget(1, roots, false);
+                    probe.SetPass(0);
+                    Graphics.DrawProceduralNow(MeshTopology.Points, r.sharedMesh.vertexCount);
+                    Graphics.ClearRandomWriteTargets();
+                }
+                var data = new Vector4[r.sharedMesh.vertexCount];
+                roots.GetData(data);
+                return data;
+            }
+            finally
+            {
+                RenderTexture.active = was;
+                roots.Release();
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.DestroyImmediate(camera.gameObject);
+                UnityEngine.Object.DestroyImmediate(probe);
+            }
         }
 
         // What the vertex stage receives: the GPU skin's output, read back. BakeMesh
@@ -410,8 +480,14 @@ namespace AvatarBridge.Regression
             for (int s = 0; s < mesh.blendShapeCount; s++)
             {
                 if (held[s] == 0) continue;
-                mesh.GetBlendShapeFrameVertices(s, 0, new Vector3[mesh.vertexCount], dnMesh, new Vector3[mesh.vertexCount]);
-                for (int v = 0; v < dnMesh.Length; v++) dnSum[v] += dnMesh[v] * held[s] * 0.01f;
+                var weights = Enumerable.Range(0, mesh.GetBlendShapeFrameCount(s)).Select(f => mesh.GetBlendShapeFrameWeight(s, f)).ToArray();
+                var share = YapsBaker.FrameShares(weights, held[s]);
+                for (int f = 0; f < share.Length; f++)
+                {
+                    if (share[f] == 0f) continue;
+                    mesh.GetBlendShapeFrameVertices(s, f, new Vector3[mesh.vertexCount], dnMesh, new Vector3[mesh.vertexCount]);
+                    for (int v = 0; v < dnMesh.Length; v++) dnSum[v] += dnMesh[v] * share[f];
+                }
             }
             var meshN = mesh.normals;
             for (int v = 0; v < P.Length; v++)
@@ -425,12 +501,11 @@ namespace AvatarBridge.Regression
                 Vector3 Turn(Vector3 x) { var c = new Vector3(Vector3.Dot(a1, x), Vector3.Dot(a2, x), Vector3.Dot(a3, x)); return b1 * c.x + b2 * c.y + b3 * c.z; }
                 Vector3 dp = Vector3.zero, dn = Vector3.zero, dt = Vector3.zero;
                 for (int k = 0; k < b.Shapes; k++)
-                {
-                    float w = b.W(k);
-                    if (Mathf.Abs(w) <= 0.0001f) continue;
-                    int sa = b.Shape(k, e);
-                    dp += b.F3(sa) * w; dn += b.F3(sa + 3) * w; dt += b.F3(sa + 6) * w;
-                }
+                    foreach (var (block, w) in b.Reads(k, b.W(k)))
+                    {
+                        int sa = b.Shape(block, e);
+                        dp += b.F3(sa) * w; dn += b.F3(sa + 3) * w; dt += b.F3(sa + 6) * w;
+                    }
                 var bakeDelta = Turn(dp);
                 var unityDelta = pHeld[v] - P[v];
                 var bakeN = Turn((bn + dn).normalized);

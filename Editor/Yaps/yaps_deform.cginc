@@ -131,19 +131,53 @@ YapsVertex YapsReadBaked(uint bakeIndex)
     // The second plug fills the packs from the top, so neither plug's slots
     // move when the other's shape count does.
     uint flip = _YAPS_PlugLane > 0.5 ? 15u : 0u;
+    // The header: where the frame table starts, 0 when every slot is one frame at 100.
+    uint table = (uint) YapsReadFloat(0);
     [loop]
     for (int s = -1; s < shapeCount; s++)
     {
-        float weight = 1;
+        // A slot blends at most two frames, the pair either side of its weight, as Unity
+        // skins it (measured): the weight clamped to 0..last frame, scaled from 0 below
+        // the first. The slot's own block is its last frame; earlier ones follow the slots.
+        uint blockA = 0, blockB = 0;
+        float shareA = 1, shareB = 0;
         if (s >= 0)
         {
-            weight = YapsShapeWeight(flip ^ (uint) s);
-            if (abs(weight) <= 0.0001) continue;
-            at = block + (uint) s * total * 9 + bakeIndex * 9;
+            float weight = YapsShapeWeight(flip ^ (uint) s);
+            if (weight <= 0.0001) continue;
+            blockA = (uint) s;
+            shareA = saturate(weight);
+            uint record = table > 0 ? (uint) YapsReadFloat(table + 1 + (uint) s) : 0;
+            if (record > 0)
+            {
+                record += table;
+                uint frames = (uint) YapsReadFloat(record);
+                uint earlier = (uint) YapsReadFloat(record + frames + 1);
+                float u = min(weight * 100, YapsReadFloat(record + frames));
+                float below = 0;
+                [loop]
+                for (uint f = 0; f < frames; f++)
+                {
+                    float frameWeight = YapsReadFloat(record + 1 + f);
+                    if (u > frameWeight && f + 1 < frames) { below = frameWeight; continue; }
+                    shareA = (u - below) / max(frameWeight - below, 1e-6);
+                    blockA = f + 1 == frames ? (uint) s : earlier + f;
+                    shareB = f > 0 ? 1 - shareA : 0;
+                    blockB = earlier + f - 1;
+                    break;
+                }
+            }
         }
-        baked.position += YapsReadFloat3(at) * weight;
-        baked.normal += YapsReadFloat3(at + 3) * weight;
-        baked.tangent += YapsReadFloat3(at + 6) * weight;
+        [loop]
+        for (uint r = 0; r < 2; r++)
+        {
+            float share = r == 0 ? shareA : shareB;
+            if (share == 0) continue;
+            if (s >= 0) at = block + (r == 0 ? blockA : blockB) * total * 9 + bakeIndex * 9;
+            baked.position += YapsReadFloat3(at) * share;
+            baked.normal += YapsReadFloat3(at + 3) * share;
+            baked.tangent += YapsReadFloat3(at + 6) * share;
+        }
     }
 
     // Baked vectors carry the plug's scale (0.38 to 30 seen); only direction matters.
