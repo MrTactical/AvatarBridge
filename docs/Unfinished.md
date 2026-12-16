@@ -366,7 +366,17 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   (11 tongue vertices off length) was WITHDRAWN, their rest normals are unit and the length came
   from a shape delta, which the draft covers.
 
-### 78. Follow a shape's in-between frames. 2026-12-15. QUEUED, not started (Joe decides when)
+### 78. Follow a shape's in-between frames. 2026-12-15. BUILT on branch `in-between-frames` (Joe 2026-12-16: 5.1.0 waits for it)
+- **Built:** Unity's rule, measured on BakeMesh and the GPU skin alike: the weight is clamped to
+  0..the last frame's weight, scaled from 0 below the first frame, and blended between the two
+  frames either side above it. So a single frame at a weight other than 100 was wrong too (full at
+  its own weight), and a weight past 100 or below 0 over-shot. The bake keeps a plug shape's earlier
+  frames as blocks after the slots, with a frame table the header points at (0 for none: old bakes
+  and plain shapes read as before); the deform reads at most two blocks a slot. Held shapes fold in
+  by the same rule. Sockets unchanged: their stages read the last frame scaled.
+- **Proof so far:** `YapsShapeFramesTest`, against Unity's own skin at 0 to 130: bake read-back
+  0.0001 mm, GPU root recovery through the include 0.000 mm (the old include on the same bake:
+  429 mm). Owed: the real tongue at 50, FreshCompileTimeTest, the bend probe.
 A bake holds a shape's last frame and scales it in a straight line, in `CaptureShapes` and
 `HoldShapes` alike. Unity blends a shape with in-between frames between the two frames either side
 of its weight, so at any other weight the bake and the mesh disagree and the plug bends round the
