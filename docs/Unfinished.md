@@ -352,8 +352,10 @@ keep a normal at length 1 tears even at full weight (found that way: 62 tongue v
   The bend probe's `-ghostWeight` bends at a partial weight.
 - **Measured 2026-12-16:** a slider plug with every shape at 50 reads 0.0 mm off under both
   formulas and bends 6/6 PASS on 5.1.0, but its shapes carry no normal deltas, so it cannot show
-  this. The proof needs a single-frame shape that turns normals; a tongue's in-between frames mix
-  in item 78.
+  this. Neither can a second avatar's 11-shape plug (no normal deltas either). The proof needs a
+  single-frame shape that turns normals. A tongue whose shape has frames at 35/60/100, at 50:
+  root off median 26.1 mm, past 5 mm 781 of 790, and dividing the normal length out changes
+  nothing (26.7 mm, 779). That tear is item 78: the bake's summed normal is the last frame scaled.
 - The socket deform (`yaps_socket.cginc`) scales its stage offsets by the live normal's length the
   same way, so an avatar shape turning the socket mesh's normals shrinks that vertex's offsets
   (0.71 at half a 90 degree turn). No tear: nothing is placed from a root, and the offsets are
