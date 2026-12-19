@@ -757,7 +757,7 @@ namespace AvatarBridge
 
         static string Safe(string name)
         {
-            foreach (char bad in Path.GetInvalidFileNameChars())
+            foreach (char bad in OutputAssetPaths.InvalidNameChars)
             {
                 name = name.Replace(bad, '_');
             }

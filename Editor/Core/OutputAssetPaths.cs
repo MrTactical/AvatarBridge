@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 
 namespace AvatarBridge
@@ -69,14 +70,19 @@ namespace AvatarBridge
             AssetDatabase.Refresh();
         }
 
-        // GetInvalidFileNameChars holds '/' on every platform, so shader category separators go too.
+        // Windows' list on every system. Unity refuses these names everywhere, but off Windows
+        // Path.GetInvalidFileNameChars holds only '/' and NUL.
+        internal static readonly char[] InvalidNameChars =
+            Enumerable.Range(0, 32).Select(i => (char) i).Concat("\"<>|:*?\\/").ToArray();
+
+        // '/' is on the list, so shader category separators go too.
         internal static string SafeFileName(string n)
         {
             if (string.IsNullOrEmpty(n))
             {
                 return "Asset";
             }
-            foreach (var c in Path.GetInvalidFileNameChars())
+            foreach (var c in InvalidNameChars)
             {
                 n = n.Replace(c, '_');
             }

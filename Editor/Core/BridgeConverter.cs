@@ -269,7 +269,7 @@ namespace AvatarBridge
             new BridgePass { Name = name, Run = run, Traits = traits };
 
         static string PrefabPath(BridgeContext ctx) =>
-            $"{ctx.OutputDir}/{string.Concat(ctx.Target.name.Split(System.IO.Path.GetInvalidFileNameChars()))}.prefab";
+            $"{ctx.OutputDir}/{string.Concat(ctx.Target.name.Split(OutputAssetPaths.InvalidNameChars))}.prefab";
 
         // The CCK uploads a copy without an ID as a new avatar. Taken from the source's output
         // prefab, or a same-named scene copy if no other avatar shares the name. Two IDs: user's choice.

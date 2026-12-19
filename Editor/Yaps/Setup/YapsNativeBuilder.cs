@@ -2148,7 +2148,7 @@ namespace AvatarBridge
 
         internal static string Sanitise(string s)
         {
-            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+            foreach (char c in OutputAssetPaths.InvalidNameChars) s = s.Replace(c, '_');
             return s.Trim();
         }
 

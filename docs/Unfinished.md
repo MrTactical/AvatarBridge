@@ -333,6 +333,19 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. FIXED on dev, NOT RELEASED
+Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL
+(read in Unity's own mscorlib). Unity refuses `" * / : < > ? \ |` on every system, so a layer or
+clip with a colon or a rich text tag in its name, as VRCFury makes them, ended the animator merge
+with "is not a valid asset file name". Reported on 5.0.1; 5.0.9 has it too.
+- **Fix:** one list, `OutputAssetPaths.InvalidNameChars`, the 41 characters Windows gives, used by
+  all 15 files that asked the system. Names on Windows stay as they were.
+- **Found beside it, on every system:** the stereo shader pass saved a material copy under the raw
+  material name, so a model's material with a colon or slash in its name stopped the conversion.
+- **Proof:** `SafeFileNameTest` (red before: the reporter's two names refused with the reported
+  error; measures which characters Unity refuses and fails if a file asks the system again).
+- **Owed:** a conversion on a real Linux or macOS editor. None here; the reporter can confirm.
+
 ### 80. Depth without colour on a body-mesh plug's slot near a socket. 2026-12-16. QUEUED, not diagnosed
 The bend probe on a plug that shares its material slot with a large part of the body (a tongue on
 the head and body mesh; 24,301 of the slot's vertices sit outside the bake's ids) finds 7,500 to
