@@ -569,7 +569,7 @@ namespace AvatarBridge
 
         static string SanitizeFileName(string name)
         {
-            foreach (char c in Path.GetInvalidFileNameChars())
+            foreach (char c in OutputAssetPaths.InvalidNameChars)
             {
                 name = name.Replace(c, '_');
             }
