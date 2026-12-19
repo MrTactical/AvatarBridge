@@ -10064,7 +10064,7 @@ namespace AvatarBridge
             {
                 return "Asset";
             }
-            foreach (char c in System.IO.Path.GetInvalidFileNameChars())
+            foreach (char c in OutputAssetPaths.InvalidNameChars)
             {
                 name = name.Replace(c, '_');
             }

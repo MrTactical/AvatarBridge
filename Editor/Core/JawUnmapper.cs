@@ -185,7 +185,7 @@ namespace AvatarBridge
         {
             rebuilt.name = name;
             string safe = new string(name.Select(c =>
-                System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
+                OutputAssetPaths.InvalidNameChars.Contains(c) ? '_' : c).ToArray());
             // Claim, not GenerateUniqueAssetPath. Unique-against-disk
             // includes the last conversion's rig, and reconverting
             // would park numbered copies forever.

@@ -243,7 +243,7 @@ namespace AvatarBridge
         string RecordFolder()
         {
             string folder = AvatarFolder();
-            if (_target == null || _target.name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0) return folder;
+            if (_target == null || _target.name.IndexOfAny(OutputAssetPaths.InvalidNameChars) >= 0) return folder;
             string legacy = OutputRoot + "/" + _target.name;
             return AvatarSlimmer.CanRevert(legacy) ? legacy : folder;
         }
