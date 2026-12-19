@@ -333,13 +333,13 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. FIXED on dev, NOT RELEASED
+### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. SHIPPED in 5.0.10, a Linux or macOS check owed
 Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL
 (read in Unity's own mscorlib). Unity refuses `" * / : < > ? \ |` on every system, so a layer or
 clip with a colon or a rich text tag in its name, as VRCFury makes them, ended the animator merge
-with "is not a valid asset file name". Reported on 5.0.1; 5.0.9 has it too.
+with "is not a valid asset file name". Reported on 5.0.1; 5.0.9 had it too.
 - **Fix:** one list, `OutputAssetPaths.InvalidNameChars`, the 41 characters Windows gives, used by
-  all 15 files that asked the system. Names on Windows stay as they were.
+  every file that asked the system. Names on Windows stay as they were.
 - **Found beside it, on every system:** the stereo shader pass saved a material copy under the raw
   material name, so a model's material with a colon or slash in its name stopped the conversion.
 - **Proof:** `SafeFileNameTest` (red before: the reporter's two names refused with the reported
