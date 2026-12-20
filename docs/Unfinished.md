@@ -333,6 +333,27 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
+### 82. Native face tracking overrides the avatar's own expressions. Game 2026.5.0, 2026-12-20. QUEUED: one in-game look first
+The game now writes face tracking after the animator (`CVRFrameDriver.PostAnimators`, which calls
+`CVRFaceTracking.TickActive`). It used to run in `Update`, before the animator. With no tracking
+data it writes 0 to every shape the component maps, every frame, for the wearer and on remote
+copies. So a gesture face or an expression toggle that moves a mapped shape does nothing on that
+shape for anybody without a tracker. With a tracker, tracking wins over the clip. The CCK still says
+the opposite ("The animation overrides face tracking on these blendshapes").
+- **Evidence:** read in the decompiled nightly of 2026-12-19, which still calls itself 2026.4.0.
+  Not seen in the game.
+- **Reach:** native face tracking is the default mode. Of 27 conversions with the component on
+  this machine, 7 (6 avatars) have clips of their own that raise a mapped shape (1 to 21 each). Blinking
+  writes in `LateUpdate`, after tracking, and is safe. Visemes write in `Update`, before it, so a
+  viseme that is also a mapped shape is zeroed too; not counted.
+- **The look that decides it:** one of those 7, worn without a tracker: do the gesture faces move?
+- **Fix if it is real (default):** only where clips and tracking share shapes, a layer that enables
+  the component from a synced Bool fed by the tracking-available streams (eyes 265, mouth 266). A
+  disabled component leaves the game's list, so the clips win whenever nobody is tracking. Streams
+  265 and 266 need checking in game first.
+- **Smaller, worse:** leave shared shapes unmapped (up to 21 shapes lose tracking), or only report it.
+- A wearer can work around it today by turning the component off or unmapping those shapes.
+
 ### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. SHIPPED in 5.0.10, a Linux or macOS check owed
 Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL
 (read in Unity's own mscorlib). Unity refuses `" * / : < > ? \ |` on every system, so a layer or
@@ -702,7 +723,7 @@ Every squash and live tissue record, plan and in-game check moved to
 Records that only touch it in passing (the in-game checks, the overlay, `_Stretch` and mesh tools
 plans, conversion speed) keep their wording; the squash files they name are read at `d4a5e3fd`.
 
-### 64. CCK 4.0.3-Preview.1. Joe, 2026-11-29. Three fixes FIXED on dev and verified the same day
+### 64. CCK 4.0.3 and 4.0.4. Joe, 2026-11-29. Three fixes SHIPPED, verified on 4.0.3; a compile against 4.0.4 owed
 **Verified 2026-11-29.** `FaceTrackingEntriesTest` passes on 4.0.3 and 4.0.1. On 4.0.3 it fails
 without the fixes (the face mesh goes undetected) and with only `ConvertToNewFormat` taken out (15
 of 17 slots listed, the sideless smile missing). `CckContractProbe` OK on both (its
@@ -742,6 +763,15 @@ change here. Read, not run: nothing was imported or compiled against it.
 - Parameter stream gains `LocalPlayerEyeTracking` 265, `LocalPlayerMouthTracking` 266 and the owner
   colours 90100-90108. The installed nightly has the first two, not the colours.
 - Game 2026.4.0-rc.4: custom render textures update only while not culled. Nothing here uses one.
+
+**4.0.4 Release, 2026-12-20.** Every script compared with Preview.1 to 3: nothing AvatarBridge or
+YAPS uses was removed or renamed. Read, not compiled or imported. New since Preview.2: a material
+colour menu entry can start from the wearer's player colour (`defaultSource`, default Custom),
+`IsAnimatorEnabled` is on the CCK's own core parameter list, and clearer upload errors. The WASM
+package's own folder is identical to Preview.2.
+- **Owed:** compile-check, check-defines, `CckContractProbe` and `FaceTrackingEntriesTest` on 4.0.4.
+- **Game 2026.5.0 beside it:** the avatar filter still allows every component the converter and YAPS
+  add. The one change that matters is item 82.
 
 ### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
