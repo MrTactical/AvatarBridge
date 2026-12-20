@@ -723,7 +723,7 @@ Every squash and live tissue record, plan and in-game check moved to
 Records that only touch it in passing (the in-game checks, the overlay, `_Stretch` and mesh tools
 plans, conversion speed) keep their wording; the squash files they name are read at `d4a5e3fd`.
 
-### 64. CCK 4.0.3 and 4.0.4. Joe, 2026-11-29. Three fixes SHIPPED, verified on 4.0.3; a compile against 4.0.4 owed
+### 64. CCK 4.0.3 and 4.0.4. Joe, 2026-11-29. Three fixes SHIPPED, verified on 4.0.3 and 4.0.4; the 144 expressions OPEN
 **Verified 2026-11-29.** `FaceTrackingEntriesTest` passes on 4.0.3 and 4.0.1. On 4.0.3 it fails
 without the fixes (the face mesh goes undetected) and with only `ConvertToNewFormat` taken out (15
 of 17 slots listed, the sideless smile missing). `CckContractProbe` OK on both (its
@@ -765,11 +765,13 @@ change here. Read, not run: nothing was imported or compiled against it.
 - Game 2026.4.0-rc.4: custom render textures update only while not culled. Nothing here uses one.
 
 **4.0.4 Release, 2026-12-20.** Every script compared with Preview.1 to 3: nothing AvatarBridge or
-YAPS uses was removed or renamed. Read, not compiled or imported. New since Preview.2: a material
+YAPS uses was removed or renamed. New since Preview.2: a material
 colour menu entry can start from the wearer's player colour (`defaultSource`, default Custom),
 `IsAnimatorEnabled` is on the CCK's own core parameter list, and clearer upload errors. The WASM
 package's own folder is identical to Preview.2.
-- **Owed:** compile-check, check-defines, `CckContractProbe` and `FaceTrackingEntriesTest` on 4.0.4.
+- **Verified 2026-12-20** in a scratch project on 4.0.4: compile-check all eight shapes, check-defines
+  all eight (Dynamic Bone and MagicaCloth2 installed), `CckContractProbe` 27 of 27,
+  `FaceTrackingEntriesTest` passes (17 of 17 slots listed). Not run: a conversion or an upload.
 - **Game 2026.5.0 beside it:** the avatar filter still allows every component the converter and YAPS
   add. The one change that matters is item 82.
 
