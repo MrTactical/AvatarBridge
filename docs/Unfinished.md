@@ -340,7 +340,8 @@ data it writes 0 to every shape the component maps, every frame, for the wearer 
 copies. So a gesture face or an expression toggle that moves a mapped shape does nothing on that
 shape for anybody without a tracker. With a tracker, tracking wins over the clip. The CCK still says
 the opposite ("The animation overrides face tracking on these blendshapes").
-- **Evidence:** read in the decompiled nightly of 2026-12-19, which still calls itself 2026.4.0.
+- **Evidence:** read in the decompiled nightly of 2026-12-19, which still calls itself 2026.4.0, and
+  unchanged in the 2026.5.1 hotfix (Steam build 27541619, calls itself 2026.5.1, compared 2026-12-20).
   Not seen in the game.
 - **Reach:** native face tracking is the default mode. Of 27 conversions with the component on
   this machine, 7 (6 avatars) have clips of their own that raise a mapped shape (1 to 21 each). Blinking
@@ -773,7 +774,8 @@ package's own folder is identical to Preview.2.
   all eight (Dynamic Bone and MagicaCloth2 installed), `CckContractProbe` 27 of 27,
   `FaceTrackingEntriesTest` passes (17 of 17 slots listed). Not run: a conversion or an upload.
 - **Game 2026.5.0 beside it:** the avatar filter still allows every component the converter and YAPS
-  add. The one change that matters is item 82.
+  add. The one change that matters is item 82. The 2026.5.1 hotfix changes nothing the converter or
+  YAPS relies on.
 
 ### 63. The upload check and the CCK differed in two places. Found in the 5.0.2 review, 2026-11-28. FIXED on dev the same day, both routes
 
