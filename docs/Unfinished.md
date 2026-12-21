@@ -365,14 +365,19 @@ upload: lilycalInventory toggles, TexTransTool atlases, Avatar Optimizer savings
 - **Fix if real (default):** also bake when any component's assembly references `nadena.dev.ndmf`.
   A failing test first, with a stand-in component from an assembly that references NDMF.
 
-**Chillaxins, same day (code read from github.com/hai-vr/chillaxins 1.2.0, not installed).** It
-listens to the CCK's `CCK_BuildUtility.PreAvatarBundleEvent` and runs
-`AvatarProcessor.ProcessAvatar` on every ChilloutVR upload when NDMF is installed. It ships
-`0Harmony.dll` and `System.Collections.Immutable.dll` with no define constraints, and the VRChat
-SDK's `com.vrchat.base` ships both too, so in a project with both SDKs Unity should refuse the
-duplicate names and stop compiling. Untested. In a ChilloutVR-only project it suits converted
-avatars: Modular Avatar's platform-agnostic components and Prefabulous Universal run at upload.
-If the clash is confirmed, the README's Troubleshooting gets a line.
+**Chillaxins 1.2.0, tested 2026-12-21** in the scratch project (VRChat SDK 3.10.4, CCK 4.0.4, NDMF,
+Modular Avatar), restored after. It listens to `CCK_BuildUtility.PreAvatarBundleEvent` and runs
+`AvatarProcessor.ProcessAvatar` on every ChilloutVR upload when NDMF is installed.
+- **No compile clash.** Its `0Harmony.dll` is byte-identical to the SDK's; the two sit side by side
+  and the project compiles. (The read-only guess that Unity would refuse the duplicate was wrong.)
+- **The import replaces a VRChat SDK file.** Its `System.Collections.Immutable.dll` (9.0) carries the
+  same GUID as the SDK's 7.0 copy, so Unity writes it over
+  `com.vrchat.base/.../System.Collections.Immutable.dll`. A package reinstall puts 7.0 back.
+- **Measured A/B** on a stand-in avatar with one Modular Avatar component: `ModularAvatarBaker.TryBake`
+  returned a copy with 9.0 loaded and with 7.0; with Chillaxins, firing the pre-bundle event on the
+  baked copy ran NDMF again, no exception. Its run leaves `Assets/ZZZ_GeneratedAssets`.
+- **Not tested:** a real conversion, a real CCK upload, a VRChat upload with 9.0 in place.
+- Nothing to change in AvatarBridge. A README line only if a user hits the swapped file.
 
 ### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. SHIPPED in 5.0.10, a Linux or macOS check owed
 Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL
