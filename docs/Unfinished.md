@@ -355,6 +355,25 @@ the opposite ("The animation overrides face tracking on these blendshapes").
 - **Smaller, worse:** leave shared shapes unmapped (up to 21 shapes lose tracking), or only report it.
 - A wearer can work around it today by turning the component off or unmapping those shapes.
 
+### 83. NDMF tools other than Modular Avatar are not baked. Found 2026-12-21 while answering a Chillaxins question. QUEUED, code reading only
+The bake runs only when the avatar has a component in the `nadena.dev.modular_avatar` or
+`nadena.dev.ndmf` namespace, or a VRCFury bake runs (that runs NDMF too). An avatar with no VRCFury
+and no Modular Avatar but another NDMF tool would convert unbaked, losing what that tool builds at
+upload: lilycalInventory toggles, TexTransTool atlases, Avatar Optimizer savings.
+- **Evidence:** `ModularAvatarBaker.IsNdmfComponent` checks only those two namespaces. Not seen on a
+  real avatar: no project here has one of those tools installed.
+- **Fix if real (default):** also bake when any component's assembly references `nadena.dev.ndmf`.
+  A failing test first, with a stand-in component from an assembly that references NDMF.
+
+**Chillaxins, same day (code read from github.com/hai-vr/chillaxins 1.2.0, not installed).** It
+listens to the CCK's `CCK_BuildUtility.PreAvatarBundleEvent` and runs
+`AvatarProcessor.ProcessAvatar` on every ChilloutVR upload when NDMF is installed. It ships
+`0Harmony.dll` and `System.Collections.Immutable.dll` with no define constraints, and the VRChat
+SDK's `com.vrchat.base` ships both too, so in a project with both SDKs Unity should refuse the
+duplicate names and stop compiling. Untested. In a ChilloutVR-only project it suits converted
+avatars: Modular Avatar's platform-agnostic components and Prefabulous Universal run at upload.
+If the clash is confirmed, the README's Troubleshooting gets a line.
+
 ### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. SHIPPED in 5.0.10, a Linux or macOS check owed
 Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL
 (read in Unity's own mscorlib). Unity refuses `" * / : < > ? \ |` on every system, so a layer or
