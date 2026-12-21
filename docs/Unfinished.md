@@ -385,6 +385,23 @@ Modular Avatar), restored after. It listens to `CCK_BuildUtility.PreAvatarBundle
 - **Not tested:** a real conversion, a real CCK upload, a VRChat upload with 9.0 in place.
 - Nothing to change in AvatarBridge. A README line only if a user hits the swapped file.
 
+### 85. Gesture-driven FX layers broke after converting. A user's report via Joe, 2026-12-21, on 5.0.4. QUEUED: waiting for what "broke" looked like
+Their fix in game: the original VRChat hand-expression layers copied in unchanged, reading a
+VRChat-numbered int copy (`GestureLeftVRC`/`GestureRightVRC`) that a ChilloutVR Animator Driver fills,
+and the grip weights from the Parameter Stream. They say it works for all their ports.
+- **Files** (report, diagnostics, both controllers): `D:/Claude/scratch/gesture-report/in`;
+  `D:/Claude/scratch/avatarbridge/tools/gesture_layers.py` dumps a controller's layers.
+- **What the report shows:** 28 gesture conditions rebuilt as bands, the weights fed by the driver,
+  17 AnyState self-transitions turned off. The standout: 57 properties "can still fall back", all in
+  "[FX] Left Hand"/Fist, ear bone transforms driven by the Fist blend tree (tree bindings own nothing,
+  so no state restores them). Suspect: ears stick in the fist pose after letting go.
+- **Contradiction to settle:** their working layers are write defaults on (356 of 375 states), which
+  [cvr-no-write-defaults] says ChilloutVR does not restore. One of the two is wrong or conditional.
+- **Asked them:** the symptom, the controllers, desktop or not. Nothing gesture-related changed
+  after 5.0.4.
+- **Option for Joe:** convert the way they did, a local VRChat-numbered copy computed on every
+  client (like the weight feed, no sync cost), leaving the conditions as authored.
+
 ### 84. Two tests fail on dev before any change. Seen 2026-12-21 while testing item 83. QUEUED
 Both fail the same with item 83 stashed (Attempt Conversion, 5.1.0 dev):
 - `FaceTrackingAdviceTest`: 3 WRONG. An avatar whose face tracking rig arrives on a Modular Avatar
