@@ -275,7 +275,7 @@ namespace AvatarBridge.Regression
         static bool RealPlugin => Type("FloorAdjuster").Assembly != typeof(FloorAdjusterTest).Assembly;
 
         // Fifteen required bones and a chest, rig built from the hierarchy as it stands.
-        static (GameObject, Transform) Humanoid(string name, List<GameObject> made)
+        internal static (GameObject, Transform) Humanoid(string name, List<GameObject> made)
         {
             var root = new GameObject(name);
             made.Add(root);

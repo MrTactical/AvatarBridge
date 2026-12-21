@@ -2604,9 +2604,11 @@ namespace AvatarBridge
                 var onlyPlayable = LibraryDefaultState(layer);
 
                 // What this layer animates from plain clip states.
-                // Tree-driven bindings are exempt; ownership never holds them.
+                // Tree-driven bindings never join ownership; only this layer's own are held, below.
                 var stateFloats = new HashSet<EditorCurveBinding>();
                 var stateObjects = new HashSet<EditorCurveBinding>();
+                var treeFloats = new HashSet<EditorCurveBinding>();
+                var treeObjects = new HashSet<EditorCurveBinding>();
                 var states = new List<AnimatorState>();
                 WalkMachines(layer.stateMachine, machine =>
                 {
@@ -2623,6 +2625,10 @@ namespace AvatarBridge
                             foreach (var b in AnimationUtility.GetCurveBindings(clip)) stateFloats.Add(b);
                             foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip)) stateObjects.Add(b);
                         }
+                        else if (state.motion is BlendTree)
+                        {
+                            CollectBindings(state.motion, treeFloats, treeObjects);
+                        }
                     }
                 });
 
@@ -2631,7 +2637,12 @@ namespace AvatarBridge
                     && owner.TryGetValue(b, out int by) && by == layerIndex).ToList();
                 var ownedObjects = stateObjects.Where(b => !TreeDrivenElsewhere(treeDriven, b, layerIndex)
                     && owner.TryGetValue(b, out int by) && by == layerIndex).ToList();
-                if (ownedFloats.Count == 0 && ownedObjects.Count == 0)
+                // What only this layer's trees move. A Write Defaults state put it back in VRChat, but a
+                // controller that mixes Write Defaults restores nothing, so a gesture tree's change stayed.
+                bool TreeOnly(EditorCurveBinding b) => !owner.ContainsKey(b) && !TreeDrivenElsewhere(treeDriven, b, layerIndex);
+                var treeOwnedFloats = treeFloats.Where(b => b.type != typeof(Animator) && TreeOnly(b)).ToList();
+                var treeOwnedObjects = treeObjects.Where(TreeOnly).ToList();
+                if (ownedFloats.Count == 0 && ownedObjects.Count == 0 && treeOwnedFloats.Count == 0 && treeOwnedObjects.Count == 0)
                 {
                     continue;
                 }
@@ -2639,11 +2650,19 @@ namespace AvatarBridge
                 int addedThisLayer = 0;
                 foreach (var state in states)
                 {
-                    // A blend tree stands aside: a constant would fight
+                    // Only a Write Defaults state put back in VRChat what its motion leaves out.
+                    var holdFloats = state.writeDefaultValues ? ownedFloats.Concat(treeOwnedFloats).ToList() : ownedFloats;
+                    var holdObjects = state.writeDefaultValues ? ownedObjects.Concat(treeOwnedObjects).ToList() : ownedObjects;
+                    // A blend tree keeps what it drives: a constant would fight
                     // its parameter. Routers do not, since ownership only
                     // works while the bottom layer keeps speaking.
-                    if (state.motion is BlendTree)
+                    if (state.motion is BlendTree tree)
                     {
+                        if (state.writeDefaultValues)
+                        {
+                            addedThisLayer += HoldInTree(tree, holdFloats, holdObjects,
+                                SanitizeFileName($"{layer.name} {state.name}"), dir, pending, ctx);
+                        }
                         continue;
                     }
                     // Empty states too, same guards; FillEmptyMotionSlots' later placeholder asserts nothing.
@@ -2689,7 +2708,7 @@ namespace AvatarBridge
                         return copy;
                     }
 
-                    foreach (var binding in ownedFloats)
+                    foreach (var binding in holdFloats)
                     {
                         if (haveFloats.Contains(binding)
                             || !AnimationUtility.GetFloatValue(ctx.Target, binding, out float value))
@@ -2699,7 +2718,7 @@ namespace AvatarBridge
                         AnimationUtility.SetEditorCurve(Copy(), binding, AnimationCurve.Constant(0f, 0f, value));
                         added++;
                     }
-                    foreach (var binding in ownedObjects)
+                    foreach (var binding in holdObjects)
                     {
                         if (haveObjects.Contains(binding)
                             || !AnimationUtility.GetObjectReferenceValue(ctx.Target, binding, out var value))
@@ -2741,6 +2760,61 @@ namespace AvatarBridge
             }
 
             ReportNoWdCoverage(master, ctx);
+        }
+
+        // Every leaf of the tree holds what no leaf animates, so the blend gives that value at any
+        // weight. Only trees that normalise: a Direct tree adds its children up.
+        static int HoldInTree(BlendTree tree, List<EditorCurveBinding> floats, List<EditorCurveBinding> objects,
+            string name, string dir, List<(AnimationClip clip, string path)> pending, BridgeContext ctx)
+        {
+            bool Normalises(BlendTree t) => t.blendType != BlendTreeType.Direct
+                && t.children.All(c => !(c.motion is BlendTree sub) || Normalises(sub));
+            if (!Normalises(tree))
+            {
+                return 0;
+            }
+            var have = new HashSet<EditorCurveBinding>();
+            CollectBindings(tree, have, have);
+            var addFloats = new List<(EditorCurveBinding binding, float value)>();
+            var addObjects = new List<(EditorCurveBinding binding, UnityEngine.Object value)>();
+            foreach (var b in floats)
+            {
+                if (!have.Contains(b) && AnimationUtility.GetFloatValue(ctx.Target, b, out float value)) addFloats.Add((b, value));
+            }
+            foreach (var b in objects)
+            {
+                if (!have.Contains(b) && AnimationUtility.GetObjectReferenceValue(ctx.Target, b, out var value)) addObjects.Add((b, value));
+            }
+            if (addFloats.Count == 0 && addObjects.Count == 0)
+            {
+                return 0;
+            }
+            int leaf = 0;
+            void Hold(BlendTree t)
+            {
+                // children is a copy; the setter writes it back.
+                var kids = t.children;
+                for (int i = 0; i < kids.Length; i++)
+                {
+                    if (kids[i].motion is BlendTree sub)
+                    {
+                        Hold(sub);
+                        continue;
+                    }
+                    // A copy: the clip may play somewhere else too.
+                    var copy = kids[i].motion is AnimationClip own ? UnityEngine.Object.Instantiate(own) : new AnimationClip();
+                    copy.name = $"{name} {leaf++} held";
+                    foreach (var (b, value) in addFloats) AnimationUtility.SetEditorCurve(copy, b, AnimationCurve.Constant(0f, 0f, value));
+                    foreach (var (b, value) in addObjects)
+                        AnimationUtility.SetObjectReferenceCurve(copy, b, new[] { new ObjectReferenceKeyframe { time = 0f, value = value } });
+                    pending.Add((copy, OutputAssetPaths.Claim($"{dir}/{copy.name}.anim", new List<string>())));
+                    kids[i].motion = copy;
+                }
+                t.children = kids;
+                EditorUtility.SetDirty(t);
+            }
+            Hold(tree);
+            return addFloats.Count + addObjects.Count;
         }
 
         static void ReportNoWdCoverage(AnimatorController master, BridgeContext ctx)

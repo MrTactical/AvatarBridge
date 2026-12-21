@@ -385,22 +385,33 @@ Modular Avatar), restored after. It listens to `CCK_BuildUtility.PreAvatarBundle
 - **Not tested:** a real conversion, a real CCK upload, a VRChat upload with 9.0 in place.
 - Nothing to change in AvatarBridge. A README line only if a user hits the swapped file.
 
-### 85. Gesture-driven FX layers broke after converting. A user's report via Joe, 2026-12-21, on 5.0.4. QUEUED: waiting for what "broke" looked like
-Their fix in game: the original VRChat hand-expression layers copied in unchanged, reading a
-VRChat-numbered int copy (`GestureLeftVRC`/`GestureRightVRC`) that a ChilloutVR Animator Driver fills,
-and the grip weights from the Parameter Stream. They say it works for all their ports.
-- **Files** (report, diagnostics, both controllers): `D:/Claude/scratch/gesture-report/in`;
-  `D:/Claude/scratch/avatarbridge/tools/gesture_layers.py` dumps a controller's layers.
-- **What the report shows:** 28 gesture conditions rebuilt as bands, the weights fed by the driver,
-  17 AnyState self-transitions turned off. The standout: 57 properties "can still fall back", all in
-  "[FX] Left Hand"/Fist, ear bone transforms driven by the Fist blend tree (tree bindings own nothing,
-  so no state restores them). Suspect: ears stick in the fist pose after letting go.
-- **Contradiction to settle:** their working layers are write defaults on (356 of 375 states), which
-  [cvr-no-write-defaults] says ChilloutVR does not restore. One of the two is wrong or conditional.
-- **Asked them:** the symptom, the controllers, desktop or not. Nothing gesture-related changed
-  after 5.0.4.
-- **Option for Joe:** convert the way they did, a local VRChat-numbered copy computed on every
-  client (like the weight feed, no sync cost), leaving the conditions as authored.
+### 85. A value a gesture blend tree set stayed after the hand changed (a tongue stuck out). A user's report via Joe, 2026-12-21, on 5.0.4. FIXED on dev the same day, ships in 5.1.0
+Their workaround in game: the original VRChat hand layers copied in unchanged, reading a VRChat-numbered
+int copy that a ChilloutVR Animator Driver fills. Their report and controllers are kept locally.
+- **Their layer:** a hand layer, Write Defaults on; the fist is a 1D tree on the grip, and a menu bool
+  picks a second fist tree that shows the tongue; every other gesture is a plain clip.
+- **Root cause, measured in the editor (Unity 2022.3.22f1):** one Write Defaults off state with a motion
+  anywhere in a controller stops every Write Defaults on state from putting values back. An empty WD-off
+  state does not. The converted controller always has such states (gesture weight feed, velocity feed,
+  YAPS layers), so `AssertOwnedBindingsEverywhere` writes rest values itself. It skipped tree states and
+  exempted tree bindings, so (a) what only a gesture tree moved was never put back by the other states,
+  and (b) a tree state never put back what the other states moved (their report's 57 "can still fall
+  back" ear warnings in the left Fist).
+- **Fix:** Write Defaults on states only. Plain and empty states also hold the layer's tree-only bindings
+  (no plain state anywhere animates them, no other layer's tree drives them). A tree state that
+  normalises (no Direct tree in it) gets every leaf, on copies, holding what no leaf animates. Direct
+  trees and Write Defaults off states are unchanged.
+- **Tests:** `GestureTreeRestoreTest` (new): 7 of 10 wrong before, all pass after. Passing after: tree
+  toggle restore, restore clip batch, default-on toggle, sweep keeps own toggles, empty state, socket
+  toggle default, toggle clip owner, layer winner, hand pose override, gesture weight feed, Floor
+  Adjuster, smoke; compile-check, all eight define builds.
+- **Not tested:** in game, their own avatar (its clips were not sent), the corpus.
+- **Settles the contradiction:** the editor restores Write Defaults in all 12 probe variants (mask or not,
+  generic or humanoid) until a WD-off state with a clip joins the controller. So "ChilloutVR does not
+  restore defaults" is most likely the converter's own WD-off layers, not the game.
+- **Idea, not done:** Write Defaults on for the converter's own helper layers would give an all-WD-on
+  avatar Unity's restore back. No help for WD-off avatars or the YAPS layers, so the written rest values
+  stay the main path.
 
 ### 84. Two tests fail on dev before any change. Seen 2026-12-21 while testing item 83. QUEUED
 Both fail the same with item 83 stashed (Attempt Conversion, 5.1.0 dev):

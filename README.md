@@ -2499,6 +2499,13 @@ gestures work, stock or converted.
 
 Otherwise convert again on the current release.
 
+#### A face or a part stays after the gesture ends
+
+**Convert again on the current release.** A gesture that eases in with the squeeze is a blend tree,
+and what only that tree moved was never put back, so it could stay out after the hand changed. The
+fist also kept whatever the last gesture set. Both now go back to the avatar's look at conversion
+time, so convert with the face at rest.
+
 #### Gestures play the wrong pose, or a hand sits in a fist at rest
 
 **Convert again on the current release.**
@@ -2743,7 +2750,9 @@ a value measured off the avatar at conversion time.
 - A slider whose two ends change different things now holds the other end's value at each end.
 - Two toggles inside one Fury tree that move the same thing are each lifted into their own layer.
   With both on at once the higher one decides the shared part, where VRChat showed a mix.
-- Left out on purpose: anything a blend tree drives, sliders and muscle curves.
+- In a layer with Write Defaults on, what one state's blend tree moves (a fist that eases in with
+  the squeeze) is put back by the layer's other states, and the tree holds what they move.
+- Left out on purpose: what a blend tree in another layer drives, and muscle curves.
 
 </details>
 
