@@ -1,5 +1,6 @@
 #if VRC_SDK_VRCSDK3 && CVR_CCK_EXISTS
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
@@ -8,9 +9,9 @@ using VRC.SDK3.Avatars.Components;
 
 namespace AvatarBridge
 {
-    // MA applies its features only at build time, so this runs NDMF's manual bake
-    // (AvatarProcessor.ManualProcessAvatar) and converts the copy. MA-only avatars: the Fury
-    // bake already runs NDMF. Reflection: NDMF may be absent and its API is internal.
+    // MA and the other NDMF tools apply their features only at build time, so this runs NDMF's
+    // manual bake (AvatarProcessor.ManualProcessAvatar) and converts the copy. Fury avatars: the
+    // Fury bake already runs NDMF. Reflection: NDMF may be absent and its API is internal.
     public static class ModularAvatarBaker
     {
         const string Category = "Modular Avatar";
@@ -18,7 +19,7 @@ namespace AvatarBridge
             "Bake it manually instead: Tools → Modular Avatar (or NDM Framework) → 'Manual bake avatar' " +
             "with the avatar selected, then run AvatarBridge on the baked copy.";
 
-        public static bool HasModularAvatarComponents(GameObject avatar)
+        public static bool HasNdmfComponents(GameObject avatar)
         {
             if (avatar == null)
             {
@@ -27,17 +28,82 @@ namespace AvatarBridge
             return avatar.GetComponentsInChildren<Component>(true).Any(IsNdmfComponent);
         }
 
+        // A VRChat upload runs every NDMF plugin, so any NDMF tool's component calls for the bake.
+        // Floor Adjuster alone waits for its own option (FloorAdjusterSupport.WantsBake).
         static bool IsNdmfComponent(Component c)
         {
-            string ns = c != null ? (c.GetType().Namespace ?? "") : "";
-            return ns.StartsWith("nadena.dev.modular_avatar", StringComparison.Ordinal)
-                   || ns.StartsWith("nadena.dev.ndmf", StringComparison.Ordinal);
+            if (c == null)
+            {
+                return false;
+            }
+            var type = c.GetType();
+            string ns = type.Namespace ?? "";
+            if (ns.StartsWith("nadena.dev.modular_avatar", StringComparison.Ordinal)
+                || ns.StartsWith("nadena.dev.ndmf", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            return !FloorAdjusterSupport.IsFloorAdjuster(type)
+                   && NdmfToolAssemblyNames().Contains(type.Assembly.GetName().Name);
         }
+
+        static HashSet<string> toolAssemblies;
+
+        // Cached: the loaded assemblies only change with a domain reload, which clears it.
+        internal static HashSet<string> NdmfToolAssemblyNames()
+        {
+            if (toolAssemblies != null)
+            {
+                return toolAssemblies;
+            }
+            var layout = new List<(string, string[], bool)>();
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                try
+                {
+                    layout.Add((assembly.GetName().Name,
+                        assembly.GetReferencedAssemblies().Select(r => r.Name).ToArray(),
+                        assembly.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "nadena.dev.ndmf.ExportsPlugin")));
+                }
+                catch (Exception)
+                {
+                    // A dynamic or half-loaded assembly holds no avatar components.
+                }
+            }
+            return toolAssemblies = NdmfToolAssemblies(layout);
+        }
+
+        // A tool's components either use NDMF or MA themselves (Avatar Optimizer, lilycalInventory)
+        // or sit in an assembly only its plugin points at (Prefabulous Universal). Every avatar has
+        // Unity and VRChat SDK components, so a plugin referencing those says nothing.
+        internal static HashSet<string> NdmfToolAssemblies(IEnumerable<(string name, string[] refs, bool plugin)> layout)
+        {
+            var tools = new HashSet<string>();
+            foreach (var (name, refs, plugin) in layout)
+            {
+                if (!IsPlatform(name) && refs.Any(r => r.StartsWith("nadena.dev.", StringComparison.Ordinal)))
+                {
+                    tools.Add(name);
+                }
+                if (plugin)
+                {
+                    tools.UnionWith(refs.Where(r => !IsPlatform(r)));
+                }
+            }
+            return tools;
+        }
+
+        // UnityEngine.*, UnityEditor.*, Unity.*; VRCSDK3A, VRCSDKBase, VRCCore-Editor, VRC.*
+        static bool IsPlatform(string assembly)
+            => assembly.StartsWith("Unity", StringComparison.Ordinal)
+               || assembly.StartsWith("VRC", StringComparison.Ordinal)
+               || assembly.StartsWith("System", StringComparison.Ordinal)
+               || assembly == "mscorlib" || assembly == "netstandard";
 
         public static GameObject TryBake(VRCAvatarDescriptor source, BridgeReport report, bool applyFloorAdjuster = false)
         {
             // Floor Adjuster acts only in an NDMF build, so with its option on it is a reason to bake.
-            bool ma = HasModularAvatarComponents(source.gameObject);
+            bool ma = HasNdmfComponents(source.gameObject);
             if (!ma && !FloorAdjusterSupport.WantsBake(source.gameObject, applyFloorAdjuster))
             {
                 return null;
@@ -176,6 +242,8 @@ namespace AvatarBridge
             new System.Runtime.CompilerServices.ConditionalWeakTable<BridgeContext, State>();
 
         static State Of(BridgeContext ctx) => States.GetValue(ctx, _ => new State());
+
+        internal static bool IsFloorAdjuster(Type type) => type.FullName == ScaleType || type.FullName == SkeletonType;
 
         // For the window: which Floor Adjuster the avatar carries, or null.
         public static string Found(GameObject avatar)

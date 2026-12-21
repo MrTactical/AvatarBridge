@@ -490,7 +490,7 @@ namespace AvatarBridge
                 }
             }
 
-            // MA without VRCFury: NDMF's manual bake applies MA and returns a copy.
+            // NDMF tools without VRCFury: NDMF's manual bake applies them and returns a copy.
             {
                 var baked = ModularAvatarBaker.TryBake(ctx.SourceDescriptor, ctx.Report, ctx.Settings.applyFloorAdjuster);
                 if (baked != null)
@@ -498,10 +498,11 @@ namespace AvatarBridge
                     AdoptBakedCopy(ctx, baked, source);
                     return;
                 }
-                if (ModularAvatarBaker.HasModularAvatarComponents(source))
+                if (ModularAvatarBaker.HasNdmfComponents(source))
                 {
-                    ctx.Report.Warning("Modular Avatar", "Converting WITHOUT a Modular Avatar bake",
-                        "MA-driven features will be missing from the result. " + ModularAvatarBaker.ManualInstruction);
+                    ctx.Report.Warning("Modular Avatar", "Converting WITHOUT an NDMF bake",
+                        "What Modular Avatar or other NDMF tools build will be missing from the result. " +
+                        ModularAvatarBaker.ManualInstruction);
                 }
             }
 

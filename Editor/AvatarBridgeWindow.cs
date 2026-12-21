@@ -309,10 +309,10 @@ namespace AvatarBridge
                 parent.Add(BridgeElements.Notice(Tone.Info,
                     "VRCFury detected: baked with its own builder first, so its features carry over."));
             }
-            if (ModularAvatarBaker.HasModularAvatarComponents(avatar.gameObject))
+            if (ModularAvatarBaker.HasNdmfComponents(avatar.gameObject))
             {
                 parent.Add(BridgeElements.Notice(Tone.Info,
-                    "Modular Avatar detected: baked through NDMF first, so its features carry over."));
+                    "Modular Avatar or another NDMF tool detected: baked through NDMF first, so its features carry over."));
             }
             string floor = FloorAdjusterSupport.Found(avatar.gameObject);
             if (floor != null)

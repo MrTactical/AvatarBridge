@@ -355,15 +355,21 @@ the opposite ("The animation overrides face tracking on these blendshapes").
 - **Smaller, worse:** leave shared shapes unmapped (up to 21 shapes lose tracking), or only report it.
 - A wearer can work around it today by turning the component off or unmapping those shapes.
 
-### 83. NDMF tools other than Modular Avatar are not baked. Found 2026-12-21 while answering a Chillaxins question. QUEUED, code reading only
-The bake runs only when the avatar has a component in the `nadena.dev.modular_avatar` or
-`nadena.dev.ndmf` namespace, or a VRCFury bake runs (that runs NDMF too). An avatar with no VRCFury
-and no Modular Avatar but another NDMF tool would convert unbaked, losing what that tool builds at
-upload: lilycalInventory toggles, TexTransTool atlases, Avatar Optimizer savings.
-- **Evidence:** `ModularAvatarBaker.IsNdmfComponent` checks only those two namespaces. Not seen on a
-  real avatar: no project here has one of those tools installed.
-- **Fix if real (default):** also bake when any component's assembly references `nadena.dev.ndmf`.
-  A failing test first, with a stand-in component from an assembly that references NDMF.
+### 83. NDMF tools other than Modular Avatar were not baked. Found 2026-12-21 while answering a Chillaxins question. FIXED on dev the same day, ships in 5.1.0
+The bake ran only for a component in the `nadena.dev.modular_avatar` or `nadena.dev.ndmf` namespace,
+or when a VRCFury bake ran (that runs NDMF too). An avatar with no VRCFury and no Modular Avatar but
+another NDMF tool converted unbaked, losing what that tool builds at upload.
+- **Fix:** `ModularAvatarBaker.HasNdmfComponents` (renamed from `HasModularAvatarComponents`) also
+  counts a component whose assembly uses NDMF or MA (Avatar Optimizer, lilycalInventory) or is
+  referenced by an assembly exporting an NDMF plugin (Prefabulous Universal keeps its components
+  apart from the plugin). Unity and VRChat SDK assemblies never count; Floor Adjuster alone still
+  waits for its option. Layouts read from each tool's asmdefs on GitHub.
+- **Tests:** `Dev/Tests/NdmfToolDetectionTest` (failed to compile before the fix): those layouts, a
+  plain avatar not baked, MA still baked, and in Non Corpus Zone the real Floor Adjuster's assembly
+  counted but its components kept behind the option (14 tool assemblies there, 21 in Attempt
+  Conversion). FloorAdjusterTest passes with the real plugin and with stand-ins; AdvisorTest,
+  GeneratedFolderTest, SmokeTest pass; compile-check 8 of 8, check-defines 8 of 8.
+- **Not tested:** a conversion with one of those tools installed (none is, here).
 
 **Chillaxins 1.2.0, tested 2026-12-21** in the scratch project (VRChat SDK 3.10.4, CCK 4.0.4, NDMF,
 Modular Avatar), restored after. It listens to `CCK_BuildUtility.PreAvatarBundleEvent` and runs
@@ -378,6 +384,15 @@ Modular Avatar), restored after. It listens to `CCK_BuildUtility.PreAvatarBundle
   baked copy ran NDMF again, no exception. Its run leaves `Assets/ZZZ_GeneratedAssets`.
 - **Not tested:** a real conversion, a real CCK upload, a VRChat upload with 9.0 in place.
 - Nothing to change in AvatarBridge. A README line only if a user hits the swapped file.
+
+### 84. Two tests fail on dev before any change. Seen 2026-12-21 while testing item 83. QUEUED
+Both fail the same with item 83 stashed (Attempt Conversion, 5.1.0 dev):
+- `FaceTrackingAdviceTest`: 3 WRONG. An avatar whose face tracking rig arrives on a Modular Avatar
+  Merge Animator gets no "keep its own rig" card, so Apply cannot pick Keep.
+- `AccessoryAttachTest`: "GlassesToggle shows the glasses and hides them again (on False, off
+  False)". The project has Enter Play Mode Options on, which the conversion warns about; check that
+  first.
+Not yet diagnosed. Last green run of each not looked up.
 
 ### 81. Names Unity refuses stop a conversion on Linux and macOS. GitHub issue 9, 2026-12-19. SHIPPED in 5.0.10, a Linux or macOS check owed
 Every name cleaner asked `Path.GetInvalidFileNameChars()`, which off Windows holds only `/` and NUL

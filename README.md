@@ -167,7 +167,7 @@ line, layer, parameter, menu entry and component count that moved.
 ## Highlights
 
 - **It picks the settings from your avatar.** [Analyse this avatar](#analyse-this-avatar) measures what is there and offers each setting.
-- **VRCFury and Modular Avatar avatars work.** They are baked first, so toggles, linked clothing and merged armatures survive. See [What gets converted](#what-gets-converted).
+- **VRCFury and Modular Avatar avatars work.** They are baked first, so toggles, linked clothing and merged armatures survive. Other NDMF tools are baked the same way. See [What gets converted](#what-gets-converted).
 - **PhysBones become real physics**, MagicaCloth2 or DynamicBone, sized from your mesh. See [Physics](#physics-physbones-to-magicacloth2-or-dynamicbone).
 - **Toggles go both ways.** The "off" direction is real animation. See [A toggle switches on but never back off](#a-toggle-switches-on-but-never-back-off).
 - **Contacts a stranger can set off.** Tags are widened so every ChilloutVR player's hands fire them. See [Contacts](#contacts).
@@ -211,7 +211,8 @@ testing it. If anything there is wrong or has changed,
 
 ## What gets converted
 
-Anything VRCFury or Modular Avatar installs is baked first, so most prefabs convert unaided.
+Anything VRCFury, Modular Avatar or another NDMF tool (lilycalInventory, Avatar Optimizer, TexTransTool,
+Prefabulous) installs is baked first, as a VRChat upload would, so most prefabs convert unaided.
 Confirmed in game: [Avatar Limb Scaling](https://github.com/xNanochip/VRC-Avatar-Limb-Scaling). If
 a prefab's control appears and does nothing, [report it](#reporting-a-bug).
 
@@ -1929,7 +1930,7 @@ until you press a button.
   the *Blocked* fixes. *Your call* rows are never applied for you.
 - A chip per row kind filters the list to those rows.
 
-On a VRCFury or Modular Avatar avatar, a **Your call** row says the scan ran before the bake. Every
+On an avatar VRCFury, Modular Avatar or another NDMF tool bakes, a **Your call** row says the scan ran before the bake. Every
 count is then a minimum, and a zero means "none yet".
 
 Under the results, **What the report tells you** has two ticks that only read:
@@ -2013,7 +2014,7 @@ Folded, because Analyse sets these from the avatar. Open it to override one on p
 
 | setting | default | what it does |
 |---|---|---|
-| **Work on a clone (recommended)** | on | Converts a copy named `<avatar> (ChilloutVR)` and leaves your original untouched, switched off in the scene. Off edits the avatar in the scene, except on a VRCFury or Modular Avatar avatar, where the bake always makes a copy |
+| **Work on a clone (recommended)** | on | Converts a copy named `<avatar> (ChilloutVR)` and leaves your original untouched, switched off in the scene. Off edits the avatar in the scene, except on an avatar VRCFury, Modular Avatar or another NDMF tool bakes, where the bake always makes a copy |
 
 **Face tracking**
 
@@ -2041,8 +2042,8 @@ Folded, because Analyse sets these from the avatar. Open it to override one on p
 | **Action (emotes, AFK)** | off | Emotes and AFK. Off because Action takes the whole body and a misfire is very visible. See [Transforming avatars and the Action layer](#transforming-avatars-and-the-action-layer). A layer holding only `proxy_*` placeholders is left out even when this is on; see [spinning on the spot](#the-avatar-spins-on-the-spot-usually-after-landing-and-only-in-vr) |
 
 Picking an avatar with no Base, Additive or Action layer switches that tick off, and the window
-says so. Tick it back if you want. This is skipped for VRCFury and Modular Avatar avatars, whose
-layers only exist after the bake.
+says so. Tick it back if you want. This is skipped for avatars VRCFury, Modular Avatar or another NDMF
+tool bakes, whose layers only exist after the bake.
 
 **Parameters & toggles**
 
@@ -2349,8 +2350,8 @@ These toggles switch a **constraint** on and off, and the conversion normally re
 Unity constraint it built. It will not rewrite an animation file outside its own output folder:
 those are your originals, and editing them would break the avatar in VRChat.
 
-**Fix:** convert from a baked copy of the avatar. Avatars built with VRCFury or Modular Avatar are
-not affected, since their bake hands the converter copies to work on.
+**Fix:** convert from a baked copy of the avatar. Avatars built with VRCFury, Modular Avatar or another NDMF
+tool are not affected, since their bake hands the converter copies to work on.
 
 #### A slider or toggle from VRChat is missing after converting
 

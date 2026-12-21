@@ -49,7 +49,7 @@ namespace AvatarBridge
 
             var root = descriptor.gameObject;
             bool baked = VRCFuryBaker.HasFuryComponents(root)
-                         || ModularAvatarBaker.HasModularAvatarComponents(root);
+                         || ModularAvatarBaker.HasNdmfComponents(root);
 
             if (baked)
             {
@@ -58,8 +58,9 @@ namespace AvatarBridge
                     Kind = AdviceKind.Manual,
                     Setting = "This avatar is built by a baker",
                     Finding =
-                        "VRCFury or Modular Avatar will add to this avatar when it converts: clothing, " +
-                        "toggles, physics, contacts and parameters that are not on it yet. Everything " +
+                        "VRCFury, Modular Avatar or another NDMF tool will add to this avatar when it " +
+                        "converts: clothing, toggles, physics, contacts and parameters that are not on it " +
+                        "yet. Everything " +
                         "counted below is therefore a floor, not a total, and a count of zero means " +
                         "\"none before baking\" rather than \"none\". The conversion report is measured " +
                         "after the bake and is the honest number.",
@@ -417,11 +418,11 @@ namespace AvatarBridge
             VRCAvatarDescriptor.AnimLayerType type)
             => descriptor != null && CustomLayer(descriptor, type) != null;
 
-        // Whether a baker may still put a layer in an empty slot: VRCFury and
-        // Modular Avatar build controllers during the bake.
+        // Whether a baker may still put a layer in an empty slot: VRCFury, Modular Avatar
+        // and other NDMF tools build controllers during the bake.
         internal static bool LayersDecidedByBaker(GameObject root)
             => VRCFuryBaker.HasFuryComponents(root)
-               || ModularAvatarBaker.HasModularAvatarComponents(root);
+               || ModularAvatarBaker.HasNdmfComponents(root);
 
         // On picking an avatar, unticks layers whose slot is empty; returns their names.
         // Here, not in the window, so every caller shares one definition.
@@ -463,8 +464,9 @@ namespace AvatarBridge
                         Kind = AdviceKind.Manual,
                         Setting = setting,
                         Finding = "Off, and its slot is empty right now, but this avatar is built " +
-                                  "by a baker, and VRCFury or Modular Avatar can create one during " +
-                                  "the bake, which is what the conversion actually reads. If one " +
+                                  "by a baker, and VRCFury, Modular Avatar or another NDMF tool can " +
+                                  "create one during the bake, which is what the conversion actually " +
+                                  "reads. If one " +
                                   "arrives while the box is off it is dropped whole, and the only " +
                                   "notice is a warning in the report after the conversion has run. " +
                                   "Nothing in the scene can say which way it will go, so it is left " +
