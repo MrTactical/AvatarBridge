@@ -413,6 +413,13 @@ int copy that a ChilloutVR Animator Driver fills. Their report and controllers a
   avatar Unity's restore back. No help for WD-off avatars or the YAPS layers, so the written rest values
   stay the main path.
 
+### 86. The survey named the converter's own placeholder as a clash. A user's report via Joe, 2026-12-21, on 5.0.0. FIXED on dev 2026-12-22, ships in 5.1.0
+Empty motions get a clip on `AvatarBridge_EmptySlot`. The survey counted it as something a layer
+animates, so every layer holding one read as "always hidden" by a higher layer that held one too: 10
+of the 14 hidden layers in that report. The survey now skips it (`AvatarSurvey.CollectMotion`; case
+in `LayerWinnerTest`). The report's console error, `IsLocal` "is not float type", is item 58, shipped
+in 5.0.1.
+
 ### 84. Two tests fail on dev before any change. Seen 2026-12-21 while testing item 83. QUEUED
 Both fail the same with item 83 stashed (Attempt Conversion, 5.1.0 dev):
 - `FaceTrackingAdviceTest`: 3 WRONG. An avatar whose face tracking rig arrives on a Modular Avatar

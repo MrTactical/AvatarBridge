@@ -58,6 +58,15 @@ namespace AvatarBridge.Regression
                 Contradiction(machine.AddEntryTransition(machine.AddState("Never")));
             });
 
+            // The object the converter gives empty motions animates nothing on the avatar.
+            var filled = Controller();
+            Two(Layer(filled, "L").stateMachine, Filler(), Filler());
+            Two(Layer(filled, "W").stateMachine, Filler(), Filler());
+            var shared = AvatarSurvey.ReadForTest(filled);
+            Check(!shared.Findings.Any(f => f.Kind == "hidden by a layer above" || f.Kind == "contested binding"),
+                "two layers sharing only the empty-motion placeholder do not clash");
+            Check(shared.Layers.All(l => l.Bindings.Count == 0), "the placeholder is not something a layer animates");
+
             // States nothing leads to.
             var lone = Controller();
             var layer = Layer(lone, "Parked");
@@ -158,6 +167,8 @@ namespace AvatarBridge.Regression
                 AnimationCurve.Constant(0f, 0f, value));
             return clip;
         }
+
+        static AnimationClip Filler() => Clip(1f, OutputAssetPaths.EmptySlotClip);
 
         static AnimationClip Swap()
         {

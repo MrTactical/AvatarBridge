@@ -313,6 +313,8 @@ namespace AvatarBridge
             if (!(motion is AnimationClip clip)) return;
             foreach (var b in AnimationUtility.GetCurveBindings(clip))
             {
+                // The converter's own filler for empty motions; every layer holding one read as a clash.
+                if (b.path.EndsWith(OutputAssetPaths.EmptySlotClip, System.StringComparison.Ordinal)) continue;
                 layer.Bindings.Add($"{b.path}::{b.propertyName}");
                 writes.Add($"{b.path}::{b.propertyName}");
                 // An Animator curve writes the same-named parameter, the usual toggle smoother.
