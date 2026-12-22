@@ -1,7 +1,9 @@
 #if VRC_SDK_VRCSDK3 && CVR_CCK_EXISTS
 using System.Collections.Generic;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 
 namespace AvatarBridge
@@ -309,12 +311,19 @@ namespace AvatarBridge
             // Stacked systems (e.g. cake PB) put several PhysBones on the same root and let the
             // animator switch between them. All get converted so nothing is lost, but at most
             // one is left driving the chain; see below for why, and why none are deleted.
+            HashSet<string> switchedOn = null;
             foreach (var group in physBones
                 .GroupBy(pb => pb.rootTransform != null ? pb.rootTransform : pb.transform)
                 .Where(g => converts && g.Count() > 1))
             {
                 var enabled = group.Where(pb => pb.isActiveAndEnabled).ToList();
-                if (enabled.Count == 0)
+                if (enabled.Count == 0 && group.Any(pb => ToggleWakes(ctx, pb, switchedOn ??= ToggledPaths(ctx, true))))
+                {
+                    ctx.Report.Converted(Category, $"\"{group.Key.name}\" starts with its physics off",
+                        $"All {group.Count()} PhysBones on this chain are off until one of the avatar's own toggles " +
+                        "switches one on, as in VRChat.");
+                }
+                else if (enabled.Count == 0)
                 {
                     ctx.Report.Warning(Category, $"\"{group.Key.name}\" has NO active physics",
                         $"All {group.Count()} PhysBones on this chain were disabled when baked, so every " +
@@ -415,6 +424,61 @@ namespace AvatarBridge
                             : "Physics conversion disabled in settings.");
                     return;
             }
+        }
+
+        // Paths the animator switches: an object's active flag, or any curve on a PhysBone or a
+        // base of it (its enabled flag is the Behaviour's). Read from the source's own
+        // controllers, since this pass runs before the merge.
+        // With on, only what some clip switches on.
+        internal static HashSet<string> ToggledPaths(BridgeContext ctx, bool on = false)
+        {
+            var controllers = new List<RuntimeAnimatorController>();
+            var descriptor = ctx.SourceDescriptor;
+            if (descriptor != null)
+            {
+                foreach (var layer in (descriptor.baseAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0])
+                             .Concat(descriptor.specialAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0]))
+                {
+                    if (layer.animatorController != null) controllers.Add(layer.animatorController);
+                }
+            }
+            foreach (var animator in ctx.Target.GetComponentsInChildren<Animator>(true))
+            {
+                if (animator.runtimeAnimatorController != null) controllers.Add(animator.runtimeAnimatorController);
+            }
+            // The Toolkit's card has no descriptor, and an unbuilt avatar's Animator slot is often
+            // empty. The converter has no merged controller yet at this point.
+            if (ctx.MergedController != null) controllers.Add(ctx.MergedController);
+            var paths = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var clip in controllers.SelectMany(c => c.animationClips).Where(c => c != null).Distinct())
+            {
+                foreach (var binding in AnimationUtility.GetCurveBindings(clip)
+                             .Concat(AnimationUtility.GetObjectReferenceCurveBindings(clip)))
+                {
+                    if (on && ((binding.propertyName != "m_IsActive" && binding.propertyName != "m_Enabled")
+                               || !AnimationUtility.GetEditorCurve(clip, binding).keys.Any(k => k.value > 0.5f)))
+                    {
+                        continue;
+                    }
+                    if ((binding.type == typeof(GameObject) && binding.propertyName == "m_IsActive")
+                        || (binding.type != null && binding.type.IsAssignableFrom(typeof(VRCPhysBone))))
+                    {
+                        paths.Add(binding.path);
+                    }
+                }
+            }
+            return paths;
+        }
+
+        // Everything keeping it off, its own tick and each hidden parent, is something a clip switches on.
+        static bool ToggleWakes(BridgeContext ctx, VRCPhysBone pb, HashSet<string> switchedOn)
+        {
+            if (!pb.enabled && !switchedOn.Contains(ctx.PathInTarget(pb.transform))) return false;
+            for (var t = pb.transform; t != null && t != ctx.Target.transform; t = t.parent)
+            {
+                if (!t.gameObject.activeSelf && !switchedOn.Contains(ctx.PathInTarget(t))) return false;
+            }
+            return true;
         }
 
         // Called from each converting branch, not after the switch: with

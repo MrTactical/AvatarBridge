@@ -331,8 +331,11 @@ namespace AvatarBridge
                         .Replace("/Depth", n.ToString() + "/Depth");
                 }
                 taken.Add(wanted);
-                // Local by default, 32 bits a socket when synced.
-                if (!ctx.Settings.syncSocketDepthForOthers) wanted = "#" + wanted;
+                // Local by default, 32 bits a socket when synced, and local while no reaction of
+                // the author's reads it.
+                bool read = spec.DepthParams.Count == 1 && ctx.MergedController != null
+                    && YapsRemover.ParameterUsed(ctx.MergedController, spec.DepthParams[0]);
+                if (!ctx.Settings.syncSocketDepthForOthers || !read) wanted = "#" + wanted;
                 string parameter = YapsSocketReactions.EnsureDepthChannel(socket, ctx.MergedController, wanted);
                 // Trigger-written, so the orphan prune would otherwise take it.
                 ctx.ContactParameters.Add(parameter);
@@ -340,8 +343,8 @@ namespace AvatarBridge
                 socket.builtParameter = parameter;
                 if (spec.DepthParams.Count == 1)
                 {
-                    if (RenameParameterEverywhere(ctx.MergedController, spec.DepthParams[0], parameter))
-                        repointed++;
+                    RenameParameterEverywhere(ctx.MergedController, spec.DepthParams[0], parameter);
+                    if (read) repointed++;
                 }
                 else if (spec.DepthParams.Count > 1)
                 {
@@ -356,8 +359,14 @@ namespace AvatarBridge
                 ctx.Report.Converted(Category,
                     $"Rebuilt {BridgeElements.Count(rebuilt, "socket", "sockets")} through the native builder",
                     "The same rig the YAPS toolkit builds. " +
-                    (repointed > 0 ? $"{BridgeElements.Count(repointed, "socket", "sockets")} had their depth reactions repointed. " : "") +
                     (left.Count > 0 ? string.Join("; ", left) + ". " : ""));
+            }
+            if (repointed > 0)
+            {
+                ctx.Report.Converted(Category,
+                    $"Kept the depth reactions on {BridgeElements.Count(repointed, "socket", "sockets")}",
+                    "Pointed at each rebuilt socket's depth trigger. Local, so only you see them, unless " +
+                    "\"Show the avatar's OWN depth animations to other players\" is on (32 bits a socket).");
             }
         }
 
@@ -372,8 +381,9 @@ namespace AvatarBridge
                 "(32 bits).");
         }
 
-        // Fury's exclusivity merges at weight 0 and CVR has no runtime layer weight,
-        // so they never run. Only Fury's naming at exactly 0 is removed.
+        // Fury switches the other sockets off because its marker lights work one at a time, and
+        // only while its lights option is on. The lighthouse does that job here, so the layer
+        // would only turn off sockets the wearer wants. Only Fury's naming at exactly 0 is removed.
         static void RemoveExclusivityLayers(BridgeContext ctx)
         {
             var controller = ctx.MergedController;
@@ -391,8 +401,9 @@ namespace AvatarBridge
             if (removed > 0)
             {
                 ctx.Report.Converted(Category,
-                    $"{BridgeElements.Count(removed, "dead exclusivity layer", "dead exclusivity layers")} removed",
-                    "VRCFury's socket exclusivity could never run here. The sockets have their own toggles.");
+                    $"{BridgeElements.Count(removed, "socket exclusivity layer", "socket exclusivity layers")} removed",
+                    "VRCFury allows one socket on at a time because its marker lights need it. Sockets here work " +
+                    "together, each on its own toggle, and the \"Marker lights\" menu picks the one that is lit.");
             }
         }
 

@@ -33,6 +33,7 @@ namespace AvatarBridge.Regression
                 Ranges();
                 Copies();
                 Plug();
+                Converted();
             }
             finally
             {
@@ -40,7 +41,7 @@ namespace AvatarBridge.Regression
                 YapsNativeBuilder.Converting = false;
                 foreach (var go in made) if (go != null) Object.DestroyImmediate(go);
                 AssetDatabase.DeleteAsset(Folder);
-                foreach (var n in new[] { "OwnNames", "OwnRanges", "OwnCopy", "OwnOverride", "OwnConverting" })
+                foreach (var n in new[] { "OwnNames", "OwnRanges", "OwnCopy", "OwnOverride", "OwnConverting", "OwnSpent" })
                     AssetDatabase.DeleteAsset(YapsNativeBuilder.OutputRoot + "/" + n);
             }
             Debug.Log(failures == 0 ? "[SocketOwnParametersTest] PASS" : $"[SocketOwnParametersTest] FAIL: {failures}");
@@ -260,6 +261,37 @@ namespace AvatarBridge.Regression
             var quiet = YapsNativeBuilder.AnnouncePlug(new GameObject("Quiet").transform, null, null, 0.2f, 0.02f, pointers: false);
             made.Add(quiet.transform.parent.gameObject);
             Check(!quiet.GetComponentsInChildren<CVRPointer>(true).Any(), "pointers off, no width pointer");
+        }
+
+        // Converting with the author's depth animations shown to others: only a socket whose depth
+        // some animation reads costs sync bits, and only that one is reported.
+        static void Converted()
+        {
+            var (avatar, mine) = Avatar("OwnSpent");
+            foreach (var n in new[] { "Read", "Unread" }) mine.AddParameter(n, AnimatorControllerParameterType.Float);
+            mine.CreateBlendTreeInController("Bulge", out var tree);
+            tree.blendParameter = "Read";
+            tree.AddChild(new AnimationClip()); tree.AddChild(new AnimationClip());
+            var report = new BridgeReport();
+            var ctx = new BridgeContext
+            {
+                Target = avatar.gameObject, CvrAvatar = avatar, MergedController = mine, Report = report,
+                Settings = new BridgeSettings { syncSocketDepthForOthers = true },
+            };
+            var specs = new Dictionary<Transform, YapsSocketRebuilder.Spec>();
+            foreach (var (name, depth) in new[] { ("Mouth", "Read"), ("Left Hand", "Unread"), ("Right Hand", null) })
+            {
+                var spec = new YapsSocketRebuilder.Spec { Root = Socket(avatar, name).transform };
+                if (depth != null) spec.DepthParams.Add(depth);
+                specs[spec.Root] = spec;
+            }
+            YapsSocketRebuilder.Finish(ctx, specs);
+            var built = specs.Keys.ToDictionary(t => t.name, t => t.GetComponent<YapsSocket>().builtParameter);
+            Check(!built["Mouth"].StartsWith("#") && tree.blendParameter == built["Mouth"], $"a depth an animation reads syncs ({built["Mouth"]})");
+            Check(built["Left Hand"].StartsWith("#") && built["Right Hand"].StartsWith("#"),
+                  $"a depth nothing reads stays local ({built["Left Hand"]}, {built["Right Hand"]})");
+            var kept = report.Entries.FirstOrDefault(e => e.Subject.Contains("depth reactions"))?.Subject;
+            Check(kept == "Kept the depth reactions on 1 socket", $"only that one is reported ({kept})");
         }
 
         static (CVRAvatar, AnimatorController) Avatar(string name)

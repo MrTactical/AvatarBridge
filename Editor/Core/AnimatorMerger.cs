@@ -48,7 +48,7 @@ namespace AvatarBridge
                 clock.Restart();
             }
             CheckNamingTables(ctx);
-            var vrcControllers = GetSelectedVrcControllers(ctx);
+            var vrcControllers = GetSelectedVrcControllers(ctx, true);
             ReportSkippedLayers(ctx);
             // Only a gesture layer that actually claims a hand slot costs
             // ChilloutVR its own hand layers. A proxy-only one claims
@@ -91,6 +91,7 @@ namespace AvatarBridge
             // locomotion and must run at full weight.
             bool gogoDrivesLocomotion = !ctx.Settings.stripGogoLoco && SystemStripper.AvatarUsesGogo(ctx);
             int actionLayersRested = 0;
+            var actionRules = new List<string>();
             // Action layers the avatar drives itself; see the weight decision below.
             var actionFeatures = new List<string>();
             var actionMoved = new List<string>();
@@ -101,12 +102,18 @@ namespace AvatarBridge
                 // would run forever. CVR's Locomotion/Emotes layer still plays emotes.
                 bool actionAtRest = id == VRCAvatarDescriptor.AnimLayerType.Action && !gogoDrivesLocomotion;
                 var copier = new AnimatorDeepCopier();
-                MergeParameters(master, controller, ctx);
+                bool whole = LayerOption(ctx, id).wanted;
+                MergeParameters(master, controller, ctx, whole ? null : RuleParameters(controller));
 
                 int srcIndex = -1;
                 foreach (var srcLayer in controller.layers)
                 {
                     srcIndex++;
+                    bool rule = id == VRCAvatarDescriptor.AnimLayerType.Action && IsActionRule(srcLayer);
+                    if (!whole && !rule)
+                    {
+                        continue;   // ReportSkippedLayers has named it
+                    }
                     if (srcLayer.syncedLayerIndex >= 0)
                     {
                         ctx.Report.Skipped(Category, $"{id} layer \"{srcLayer.name}\"",
@@ -183,7 +190,13 @@ namespace AvatarBridge
                         // first merged layer: when layer 0 is dropped, nothing was forced.
                         clone.defaultWeight = 1f;
                     }
-                    if (actionAtRest)
+                    if (rule)
+                    {
+                        // Nothing to pose, and drivers fire at any weight.
+                        clone.defaultWeight = 0f;
+                        actionRules.Add($"\"{srcLayer.name}\"");
+                    }
+                    else if (actionAtRest)
                     {
                         // After the first-layer rule, which would re-raise it. A live Action
                         // layer cannot yield and freezes the body; the pose loss is reported.
@@ -211,7 +224,18 @@ namespace AvatarBridge
                     masterLayers.Add(clone);
                     vrcLayers.Add(clone);
                 }
-                ctx.Report.Converted(Category, $"{id} layer merged", $"{controller.layers.Length} sub-layers");
+                if (whole)
+                {
+                    ctx.Report.Converted(Category, $"{id} layer merged", $"{controller.layers.Length} sub-layers");
+                }
+            }
+
+            if (actionRules.Count > 0)
+            {
+                ctx.Report.Converted(Category,
+                    $"{BridgeElements.Count(actionRules.Count, "Action layer", "Action layers")} that only set parameters merged",
+                    $"{string.Join(", ", actionRules)}. These switch other toggles, such as one outfit taking " +
+                    "another off, and animate nothing. They convert whether or not \"Action (emotes, AFK)\" is ticked.");
             }
 
             if (actionMoved.Count > 0)
@@ -651,6 +675,8 @@ namespace AvatarBridge
 
             foreach (var layer in master.layers)
             {
+                // Such a layer has no motion by design, so nothing is missing to report.
+                bool rule = IsDriverOnlyLayer(layer);
                 WalkMachines(layer.stateMachine, machine =>
                 {
                     foreach (var child in machine.states)
@@ -659,6 +685,8 @@ namespace AvatarBridge
                         if (child.state.motion == null || IsCurveless(child.state.motion, filler))
                         {
                             child.state.motion = Filler();
+                            EditorUtility.SetDirty(master);
+                            if (rule) continue;
                             filled++;
                             states++;
                         }
@@ -819,9 +847,14 @@ namespace AvatarBridge
                     continue;
                 }
 
-                int drivers = 0, states = 0;
+                int drivers = 0, states = 0, left = 0;
                 foreach (var sub in controller.layers)
                 {
+                    if (layer.type == VRCAvatarDescriptor.AnimLayerType.Action && IsActionRule(sub))
+                    {
+                        continue;   // converted all the same
+                    }
+                    int before = states;
                     WalkMachines(sub.stateMachine, machine =>
                     {
                         foreach (var child in machine.states)
@@ -836,11 +869,18 @@ namespace AvatarBridge
                             }
                         }
                     });
+                    // An empty layer, like the unused first one of many controllers, is no loss.
+                    if (states > before) left++;
+                }
+
+                if (left == 0)
+                {
+                    continue;
                 }
 
                 ctx.Report.Warning(Category,
                     $"The avatar's own {layer.type} layer is NOT being converted",
-                    $"\"{controller.name}\", {BridgeElements.Count(controller.layers.Length, "layer", "layers")}, {BridgeElements.Count(states, "state", "states")}" +
+                    $"\"{controller.name}\", {BridgeElements.Count(left, "layer", "layers")}, {BridgeElements.Count(states, "state", "states")}" +
                     (drivers > 0 ? $" and {BridgeElements.Count(drivers, "parameter driver", "parameter drivers")}" : "") +
                     ". Left out entirely, with anything it drove" +
                     (drivers > 0
@@ -850,7 +890,10 @@ namespace AvatarBridge
             }
         }
 
-        internal static List<(VRCAvatarDescriptor.AnimLayerType id, AnimatorController controller)> GetSelectedVrcControllers(BridgeContext ctx)
+        // With actionRules, an unticked Action controller comes too when it holds any; the caller
+        // then takes only the layers IsActionRule passes.
+        internal static List<(VRCAvatarDescriptor.AnimLayerType id, AnimatorController controller)> GetSelectedVrcControllers(
+            BridgeContext ctx, bool actionRules = false)
         {
             var result = new List<(VRCAvatarDescriptor.AnimLayerType, AnimatorController)>();
             // Never filled: the SDK's setup does not run on AddComponent in batch mode.
@@ -860,16 +903,73 @@ namespace AvatarBridge
             }
             foreach (var layer in ctx.SourceDescriptor.baseAnimationLayers)
             {
-                if (!LayerOption(ctx, layer.type).wanted || layer.isDefault)
+                if (layer.isDefault || !(layer.animatorController is AnimatorController controller))
                 {
                     continue;
                 }
-                if (layer.animatorController is AnimatorController controller)
+                if (LayerOption(ctx, layer.type).wanted
+                    || (actionRules && layer.type == VRCAvatarDescriptor.AnimLayerType.Action
+                        && controller.layers.Any(IsActionRule)))
                 {
                     result.Add((layer.type, controller));
                 }
             }
             return result;
+        }
+
+        // VRCFury keeps its exclusive toggles, blink timer and PIN lock in Action. They pose
+        // nothing, so the reasons for leaving Action out do not reach them. GoGo's go with GoGo.
+        internal static bool IsActionRule(AnimatorControllerLayer layer) =>
+            IsDriverOnlyLayer(layer) && !SystemStripper.IsGogoLayer(layer);
+
+        // Parameter drivers and nothing else: no other behaviour, no motion that animates anything.
+        // True before and after the drivers convert.
+        static bool IsDriverOnlyLayer(AnimatorControllerLayer layer)
+        {
+            if (layer?.stateMachine == null || layer.syncedLayerIndex >= 0)
+            {
+                return false;
+            }
+            bool drives = false, more = false;
+            void Look(StateMachineBehaviour behaviour)
+            {
+                if (behaviour is VRCAvatarParameterDriver || behaviour is AnimatorDriver) drives = true;
+                else more = true;
+            }
+            WalkMachines(layer.stateMachine, machine =>
+            {
+                foreach (var behaviour in machine.behaviours) Look(behaviour);
+                foreach (var child in machine.states)
+                {
+                    foreach (var behaviour in child.state.behaviours) Look(behaviour);
+                    more |= CollectClips(child.state.motion).Any(Animates);
+                }
+            });
+            return drives && !more;
+        }
+
+        // VRCFury times an empty state with a curve on an object that does not exist.
+        static bool Animates(AnimationClip clip) => IsVrchatProxyClip(clip) || clip.humanMotion
+            || AnimationUtility.GetCurveBindings(clip).Concat(AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                .Any(b => !b.path.StartsWith("__vrcf", StringComparison.Ordinal));
+
+        // Everything the rules of an unticked Action controller read or write.
+        static HashSet<string> RuleParameters(AnimatorController controller)
+        {
+            var names = new HashSet<string>();
+            foreach (var layer in controller.layers.Where(IsActionRule))
+            {
+                names.UnionWith(SystemStripper.CollectParameterRefs(layer.stateMachine));
+                WalkMachines(layer.stateMachine, machine =>
+                {
+                    foreach (var driver in machine.behaviours.Concat(machine.states.SelectMany(c => c.state.behaviours))
+                                 .OfType<VRCAvatarParameterDriver>())
+                    {
+                        names.UnionWith(driver.parameters.SelectMany(p => new[] { p.name, p.source }));
+                    }
+                });
+            }
+            return names;
         }
 
         // The naming tables are constants, so a hit is this tool's bug; reported, not just
@@ -933,11 +1033,16 @@ namespace AvatarBridge
             return master;
         }
 
-        static void MergeParameters(AnimatorController master, AnimatorController source, BridgeContext ctx)
+        static void MergeParameters(AnimatorController master, AnimatorController source, BridgeContext ctx,
+            HashSet<string> only)
         {
             var masterParams = master.parameters.ToList();
             foreach (var srcParam in source.parameters)
             {
+                if (only != null && !only.Contains(srcParam.name))
+                {
+                    continue;
+                }
                 var param = AnimatorDeepCopier.CloneParameter(srcParam);
                 if (GestureMap.GestureParameters.Contains(param.name))
                 {
@@ -3951,6 +4056,7 @@ namespace AvatarBridge
             }
 
             var stripped = new List<string>();
+            var fed = new HashSet<string>();
             string blinkShape = null;
             var layers = master.layers.ToList();
             for (int i = layers.Count - 1; i >= 0; i--)
@@ -4004,6 +4110,7 @@ namespace AvatarBridge
                 {
                     blinkShape = raised;
                     stripped.Add(layer.name);
+                    fed.UnionWith(SystemStripper.CollectParameterRefs(layer.stateMachine));
                     layers.RemoveAt(i);
                 }
             }
@@ -4043,6 +4150,21 @@ namespace AvatarBridge
                         ? $"tick \"Use Blink Blendshapes\" on the CVRAvatar; the shapes are filled in ({prefilled})."
                         : "name a blink shape on the CVRAvatar and tick \"Use Blink Blendshapes\"."));
                 return;
+            }
+
+            // The timer that fed it would go on flipping a synced parameter nobody reads.
+            foreach (var timer in layers.Where(IsDriverOnlyLayer).ToList())
+            {
+                var set = new HashSet<string>();
+                WalkMachines(timer.stateMachine, machine => set.UnionWith(
+                    machine.behaviours.Concat(machine.states.SelectMany(s => s.state.behaviours)).OfType<AnimatorDriver>()
+                        .SelectMany(d => d.EnterTasks.Concat(d.ExitTasks)).Select(t => t.targetName)));
+                if (set.Overlaps(fed) && !layers.Any(l => l != timer && l.stateMachine != null
+                        && SystemStripper.CollectParameterRefs(l.stateMachine).Overlaps(set)))
+                {
+                    layers.Remove(timer);
+                    stripped.Add(timer.name);
+                }
             }
 
             master.layers = layers.ToArray();

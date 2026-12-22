@@ -865,7 +865,7 @@ do not work.
 | A plug's tag dropdown | One synced choice, only on a plug listing two or more tags | n/a |
 | **YAPS readout** toggle | One synced toggle, only while a plug or socket has **In-game readout** ticked | Everyone |
 | Converted socket, depth reactions on the body | 0 bits by default | The wearer only |
-| The same, with **Show the avatar's OWN depth animations to other players** ticked | 32 bits per socket | Everyone |
+| The same, with **Show the avatar's OWN depth animations to other players** ticked | 32 bits per socket whose depth an animation reads | Everyone |
 | Socket built in the YAPS tool, with body-mesh shapes or depth clips | 32 bits per socket, always | Everyone |
 | A socket's **Depth parameter** or **Width parameter** of your own | 32 bits each; 0 for a name starting with `#` | Everyone; the wearer only for `#` |
 | Socket with a mesh of its own (opens in its shader) | 0 bits | Everyone |
@@ -1994,7 +1994,7 @@ converts fine.
 |---|---|---|
 | *OSC toys* ▸ **Keep the OGB / PCS haptics contacts** | off | Keeps the toy-app contacts that *Penetration* otherwise strips. Plugs and sockets work either way; these only drive a toy, and each spends some of the instance's 512 contact pairs. Needs *Penetration* on *Convert to YAPS (recommended)*. See [OSC toys](#osc-toys-oscgoesbrrr-lovense-the-avatar-converts-the-toy-stays-silent) |
 | *OSC toys* ▸ **Keep OGB haptics synced (OSCGoesBrrr, Lovense)** | off | Off, the kept haptics parameters are local (free) and need manual links in OSCGoesBrrr. On, they sync and automatic detection works, at about 290 sync bits per plug or socket. Needs the contacts above kept |
-| *Penetration* ▸ **Show the avatar's OWN depth animations to other players** | off | For the bulges and reactions the avatar's author animated in VRChat. Off, each socket's depth parameter is local: free, and only the wearer sees the reaction. On, it syncs at 32 bits per depth parameter, so six sockets is about 192 of 3200. Needs *Penetration* on *Convert to YAPS (recommended)* |
+| *Penetration* ▸ **Show the avatar's OWN depth animations to other players** | off | For the bulges and reactions the avatar's author animated in VRChat. Off, each socket's depth parameter is local: free, and only the wearer sees the reaction. On, each depth an animation reads syncs at 32 bits, so six such sockets is about 192 of 3200. A socket with no reaction stays local. Needs *Penetration* on *Convert to YAPS (recommended)* |
 
 **Menu & extras**
 
@@ -2039,7 +2039,7 @@ Folded, because Analyse sets these from the avatar. Open it to override one on p
 | **Gesture (hand poses)** | on | Hand poses. A Gesture layer holding only VRChat's `proxy_*` placeholders is left out and ChilloutVR's own hand poses kept; see [fingers snapping](#converted-fingers-snap-to-a-pose-nobody-authored) |
 | **Base / locomotion** | off | Brings across what VRChat kept in Base (toggles, blendshapes, materials, additive motion) and puts the avatar's own walk, crouch, crawl and fall onto ChilloutVR's locomotion. Analyse recommends it when the avatar has a Base layer of its own that is not GoGo. A layer that only holds VRChat's stock locomotion is left out either way |
 | **Additive** | off | VRChat's additive layer, usually breathing |
-| **Action (emotes, AFK)** | off | Emotes and AFK. Off because Action takes the whole body and a misfire is very visible. See [Transforming avatars and the Action layer](#transforming-avatars-and-the-action-layer). A layer holding only `proxy_*` placeholders is left out even when this is on; see [spinning on the spot](#the-avatar-spins-on-the-spot-usually-after-landing-and-only-in-vr) |
+| **Action (emotes, AFK)** | off | Emotes and AFK. Off because Action takes the whole body and a misfire is very visible. See [Transforming avatars and the Action layer](#transforming-avatars-and-the-action-layer). Layers that only set parameters, such as VRCFury's outfit rules ("wear this, take that off"), convert either way. A layer holding only `proxy_*` placeholders is left out even when this is on; see [spinning on the spot](#the-avatar-spins-on-the-spot-usually-after-landing-and-only-in-vr) |
 
 Picking an avatar with no Base, Additive or Action layer switches that tick off, and the window
 says so. Tick it back if you want. This is skipped for avatars VRCFury, Modular Avatar or another NDMF
@@ -2087,6 +2087,10 @@ keeps its sequence in the Action layer. Without it the menu toggle and mesh swap
 but the sequence that drives them is gone, so it goes in and never comes out. The conversion warns
 when it leaves a layer behind and names what is in it, and **Analyse this avatar** offers a
 **Turn on**. Tick **Action (emotes, AFK)** and convert again.
+
+**Outfit rules do not need the tick.** Some Action layers animate nothing and only set parameters:
+VRCFury's exclusive tags, where one outfit takes another off, and its security lock. Those always
+convert, and the report lists them.
 
 With Action ticked:
 

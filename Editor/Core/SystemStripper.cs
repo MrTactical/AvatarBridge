@@ -215,7 +215,7 @@ namespace AvatarBridge
                 {
                     ctx.Report.Warning(Category,
                         "Socket depth reactions kept synced so other players see them",
-                        "As asked: 32 bits per socket, so everyone sees them. Over 3200, nothing syncs; the sync " +
+                        "As asked: 32 bits per socket whose depth an animation reads, so everyone sees them. Over 3200, nothing syncs; the sync " +
                         "budget entry says where this landed.");
                 }
                 if (ctx.Settings.syncHapticsForOsc)

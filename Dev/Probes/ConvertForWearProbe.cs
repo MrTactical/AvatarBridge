@@ -36,9 +36,12 @@ namespace AvatarBridge.Regression
                 var descriptor = source.GetComponentInChildren<VRCAvatarDescriptor>(true);
                 // -abCorpus: the corpus's own profile, which never edits source textures, so a timing
                 // run in the corpus project leaves it as it was (AVATARBRIDGE_SOFT=1 for soft parts).
+                // -abDefault: what a first-time user gets, less the texture slimming, for the same reason.
                 var settings = Flag("-abSaved")
                     ? JsonUtility.FromJson<BridgeSettings>(EditorPrefs.GetString(CvrSetup.SettingsPrefsKey, "{}"))
-                    : Flag("-abCorpus") ? CorpusSettings() : Everything();
+                    : Flag("-abCorpus") ? CorpusSettings()
+                    : Flag("-abDefault") ? new BridgeSettings { slimTexturesOnConvert = false }
+                    : Everything();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var report = BridgeConverter.Convert(descriptor, settings);
                 Debug.Log($"[ConvertForWear] converted in {clock.Elapsed.TotalMinutes:0.0} min: " +

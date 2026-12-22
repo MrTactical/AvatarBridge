@@ -48,6 +48,7 @@ namespace AvatarBridge
         public bool convertBaseLayer = false;
         public bool convertAdditiveLayer = false;
         public bool convertGestureLayer = true;
+        // Layers that only set parameters convert either way. See AnimatorMerger.IsActionRule.
         public bool convertActionLayer = false;
         public bool convertFxLayer = true;
 
@@ -135,7 +136,7 @@ namespace AvatarBridge
         public bool keepHapticsContacts = false;
         // So OSC toy apps see them under their VRChat names. 32 sync bits each. Needs keepHapticsContacts.
         public bool syncHapticsForOsc = false;
-        // So the author's depth reactions play for the room. 32 bits per depth parameter.
+        // So the author's depth reactions play for the room. 32 bits per depth an animation reads.
         public bool syncSocketDepthForOthers = false;
         // Comma-separated parameter prefixes and layer-name substrings.
         public string extraStripKeywords = "";

@@ -743,7 +743,8 @@ namespace AvatarBridge
             b.Add(BridgeElements.Bind("Additive", null,
                 settings.convertAdditiveLayer, v => settings.convertAdditiveLayer = v));
             b.Add(BridgeElements.Bind("Action (emotes, AFK)",
-                "VRC emote triggers have no CVR equivalent; states may be unreachable.",
+                "VRC emote triggers have no CVR equivalent; states may be unreachable. Layers that only set " +
+                "parameters, such as one outfit taking another off, convert without this.",
                 settings.convertActionLayer, v => { settings.convertActionLayer = v; ScheduleRebuild(); }));
             if (autoOffLayers.Count > 0)
             {
@@ -840,7 +841,7 @@ namespace AvatarBridge
             optIns.Add(BridgeElements.SubHeading("Penetration"));
             optIns.Add(BridgeElements.Bind("Show the avatar's OWN depth animations to other players",
                 "The bulges the author animated on the body. Off, only you see them; on, everyone, at 32 " +
-                "bits per socket.",
+                "bits per socket that has one.",
                 settings.syncSocketDepthForOthers, v => { settings.syncSocketDepthForOthers = v; ScheduleRebuild(); }));
             if (settings.syncSocketDepthForOthers)
             {

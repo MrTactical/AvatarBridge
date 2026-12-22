@@ -601,10 +601,12 @@ namespace AvatarBridge
         static Dictionary<int, string> ScanIntUsage(BridgeContext ctx, string parameterName)
         {
             var values = new Dictionary<int, string> { { 0, null } };
-            foreach (var (_, controller) in AnimatorMerger.GetSelectedVrcControllers(ctx))
+            foreach (var (id, controller) in AnimatorMerger.GetSelectedVrcControllers(ctx, true))
             {
+                bool rulesOnly = id == VRCAvatarDescriptor.AnimLayerType.Action && !ctx.Settings.convertActionLayer;
                 foreach (var animatorLayer in controller.layers)
                 {
+                    if (rulesOnly && !AnimatorMerger.IsActionRule(animatorLayer)) continue;
                     ScanMachine(animatorLayer.stateMachine, parameterName, values);
                 }
             }

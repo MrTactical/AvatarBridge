@@ -467,7 +467,10 @@ namespace AvatarBridge
                                   "by a baker, and VRCFury, Modular Avatar or another NDMF tool can " +
                                   "create one during the bake, which is what the conversion actually " +
                                   "reads. If one " +
-                                  "arrives while the box is off it is dropped whole, and the only " +
+                                  "arrives while the box is off it is " +
+                                  (type == VRCAvatarDescriptor.AnimLayerType.Action
+                                      ? "dropped, except layers that only set parameters, and the only "
+                                      : "dropped whole, and the only ") +
                                   "notice is a warning in the report after the conversion has run. " +
                                   "Nothing in the scene can say which way it will go, so it is left " +
                                   "to you.",
@@ -511,14 +514,16 @@ namespace AvatarBridge
             // Reported, never RECOMMENDED: Action takes full body control and its emote triggers
             // have no CVR equivalent. Silence was worse: a whole Action layer went unnoticed.
             var actionLayer = CustomLayer(descriptor, VRCAvatarDescriptor.AnimLayerType.Action);
-            if (actionLayer != null && !settings.convertActionLayer)
+            // Layers that only set parameters convert either way, so they are not counted.
+            int posed = actionLayer == null ? 0 : actionLayer.layers.Count(l => HasStates(l) && !AnimatorMerger.IsActionRule(l));
+            if (posed > 0 && !settings.convertActionLayer)
             {
                 advice.Add(new Advice
                 {
                     Kind = AdviceKind.Manual,
                     Setting = "Action (emotes, AFK)",
-                    Finding = $"This avatar has its own Action layer ({actionLayer.layers.Length} layer" +
-                              $"{(actionLayer.layers.Length == 1 ? "" : "s")}), and it is not being " +
+                    Finding = $"This avatar has its own Action layer ({posed} layer" +
+                              $"{(posed == 1 ? "" : "s")}), and it is not being " +
                               "converted. Action holds emotes and AFK: whether that matters is yours " +
                               "to decide, which is why this is not ticked for you: the layer takes " +
                               "FULL BODY control, VRChat's emote triggers have no ChilloutVR " +

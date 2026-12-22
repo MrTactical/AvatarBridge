@@ -413,24 +413,19 @@ int copy that a ChilloutVR Animator Driver fills. Their report and controllers a
   avatar Unity's restore back. No help for WD-off avatars or the YAPS layers, so the written rest values
   stay the main path.
 
-### 87. Outfit rules are lost when Action is off. Found 2026-12-22 in a user's 5.0.10 conversion. QUEUED
-VRCFury builds its Exclusive Tags ("wear this, take that off") as parameter-driver layers in the
-**Action** controller. *Action* is off by default and *Apply all* never ticks it, so a default
-conversion leaves them out and two outfits can be worn at once. The skipped-layer warning mentions
-drivers, but the advisor calls the layer "emotes and AFK". Read from the code, not yet reproduced on
-a conversion with Action off. That user had Action on and kept all 44.
-- **Measured:** the CCK's `AnimatorDriver` fires on a weight-0 layer, the same as at weight 1 (Play
-  mode, two outfits, CCK 4.0.4). The game's own driver has no weight check either.
-- **Fix to try:** with Action off, still carry the Action layers that have drivers and no clip of
-  their own. They pose nothing, so they are safe at weight 0. Failing test first.
-- **Small ones from the same report:**
-  1. `RemoveExclusivityLayers` says socket exclusivity "could never run here". It could. Removing it
-     may still be right, since VRCFury only asks for it with its legacy lights on and the marker
-     lights menu lights one socket; check that, then correct the reason in the report and comment.
-  2. With *Show the avatar's OWN depth animations to other players* on, a socket's new depth
-     parameter syncs even when nothing reads it: 12 sockets, 384 bits. Keep it local until something does.
-  3. "NO active physics ... will not move" is reported for ears and tails whose toggles are wired to
-     switch that physics on.
+### 87. Outfit rules were lost with Action off. Found 2026-12-22 in a user's 5.0.10 conversion. FIXED on dev 2026-12-22, ships in 5.1.0
+VRCFury builds its exclusive tags ("wear this, take that off") and its security lock as
+parameter-driver layers in the **Action** controller, and *Action* is off by default, so two outfits
+could be worn at once. Action layers that have drivers and no clip of their own now convert either
+way, at weight 0, where the CCK's `AnimatorDriver` still fires (measured in Play mode, CCK 4.0.4).
+`ActionDriverLayersTest` failed 8 checks before and passes; one real avatar converted on default
+settings kept its four outfit rules. **Not checked in game.** Three smaller ones from the same report:
+1. The report said socket exclusivity "could never run here". It could; it is removed because sockets
+   here work together. Wording corrected.
+2. With *Show the avatar's OWN depth animations to other players* on, every socket's depth synced. Now
+   only one an animation reads does (`SocketOwnParametersTest`).
+3. "NO active physics" was reported for chains whose own toggle switches the physics on. Those now
+   read "starts with its physics off".
 
 ### 86. The survey named the converter's own placeholder as a clash. A user's report via Joe, 2026-12-21, on 5.0.0. FIXED on dev 2026-12-22, ships in 5.1.0
 Empty motions get a clip on `AvatarBridge_EmptySlot`. The survey counted it as something a layer

@@ -2,10 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEditor;
 using UnityEngine;
-using VRC.SDK3.Avatars.Components;
-using VRC.SDK3.Dynamics.PhysBone.Components;
 
 namespace AvatarBridge
 {
@@ -24,7 +21,7 @@ namespace AvatarBridge
                 return chains;
             }
 
-            var toggled = ToggledPaths(ctx);
+            var toggled = PhysBoneConverter.ToggledPaths(ctx);
             var result = new List<PhysBoneChainData>();
             var buckets = new Dictionary<string, List<(PhysBoneChainData Head, float Radius)>>();
             int folded = 0;
@@ -189,44 +186,6 @@ namespace AvatarBridge
                 return a <= 0f && b <= 0f;
             }
             return Mathf.Max(a, b) <= Mathf.Min(a, b) * 1.25f;
-        }
-
-        // Paths the animator switches: an object's active flag, or any curve on a PhysBone or a
-        // base of it (its enabled flag is the Behaviour's). Read from the source's own
-        // controllers, since this pass runs before the merge.
-        static HashSet<string> ToggledPaths(BridgeContext ctx)
-        {
-            var controllers = new List<RuntimeAnimatorController>();
-            var descriptor = ctx.SourceDescriptor;
-            if (descriptor != null)
-            {
-                foreach (var layer in (descriptor.baseAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0])
-                             .Concat(descriptor.specialAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0]))
-                {
-                    if (layer.animatorController != null) controllers.Add(layer.animatorController);
-                }
-            }
-            foreach (var animator in ctx.Target.GetComponentsInChildren<Animator>(true))
-            {
-                if (animator.runtimeAnimatorController != null) controllers.Add(animator.runtimeAnimatorController);
-            }
-            // The Toolkit's card has no descriptor, and an unbuilt avatar's Animator slot is often
-            // empty. The converter has no merged controller yet at this point.
-            if (ctx.MergedController != null) controllers.Add(ctx.MergedController);
-            var paths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var clip in controllers.SelectMany(c => c.animationClips).Where(c => c != null).Distinct())
-            {
-                foreach (var binding in AnimationUtility.GetCurveBindings(clip)
-                             .Concat(AnimationUtility.GetObjectReferenceCurveBindings(clip)))
-                {
-                    if ((binding.type == typeof(GameObject) && binding.propertyName == "m_IsActive")
-                        || (binding.type != null && binding.type.IsAssignableFrom(typeof(VRCPhysBone))))
-                    {
-                        paths.Add(binding.path);
-                    }
-                }
-            }
-            return paths;
         }
 
         // Rounded: copied components differ in the last float bit.

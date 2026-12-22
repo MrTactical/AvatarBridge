@@ -164,14 +164,6 @@ namespace AvatarBridge
                     "Invisible.");
             }
 
-            if (socketRoots.Count > 0)
-            {
-                ctx.Report.Converted(Category,
-                    $"Kept the depth reactions on {BridgeElements.Count(socketRoots.Count, "socket", "sockets")}",
-                    "Pointed at each rebuilt socket's depth trigger. Local, so only you see them, unless " +
-                    "\"Show the avatar's OWN depth animations to other players\" is on (32 bits a socket).");
-            }
-
             if (plugRoots.Count > 0 && ctx.YapsPlugs.Count == 0)
             {
                 ctx.Report.Warning(Category, "No plug could be converted",
