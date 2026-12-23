@@ -333,10 +333,10 @@ viewer per YAPS version; plug and squash shaders are patched per avatar and paid
 Real work left, most urgent first: what somebody hits while wearing an avatar, then what waits on a
 tester, then the unmeasured leftovers.
 
-### 82. Native face tracking overrides the avatar's own expressions. Game 2026.5.0, 2026-12-20. NOT SEEN IN GAME (Joe, 2026-12-23): no fix planned
-**Joe, in game, 2026-12-23:** worn without a tracker, the gesture faces still move. The fix below stays
-unbuilt. Not recorded: whether that avatar is one whose gesture clips raise a mapped shape. If it is not,
-the look did not test this.
+### 82. Native face tracking overrides the avatar's own expressions. Game 2026.5.0, 2026-12-20. QUEUED: one in-game look still owed, no fix before it
+**Joe, in game, 2026-12-23:** worn without a tracker, the gesture faces still move. That avatar
+cannot show the problem: its faces use shapes of their own, and none of its 97 mapped shapes is in a clip.
+So faces on unmapped shapes are safe, as the code says, and mapped ones are still open.
 
 The game now writes face tracking after the animator (`CVRFrameDriver.PostAnimators`, which calls
 `CVRFaceTracking.TickActive`). It used to run in `Update`, before the animator. With no tracking
@@ -351,8 +351,8 @@ the opposite ("The animation overrides face tracking on these blendshapes").
   this machine, 7 (6 avatars) have clips of their own that raise a mapped shape (1 to 21 each). Blinking
   writes in `LateUpdate`, after tracking, and is safe. Visemes write in `Update`, before it, so a
   viseme that is also a mapped shape is zeroed too; not counted.
-- **Reopen if** one of those 7, worn without a tracker, has a gesture face that does not move.
-- **The fix, if it is ever needed:** only where clips and tracking share shapes, a layer that enables
+- **The look that decides it:** one of those 7, worn without a tracker: do the gesture faces move?
+- **Fix if it is real (default):** only where clips and tracking share shapes, a layer that enables
   the component from a synced Bool fed by the tracking-available streams (eyes 265, mouth 266). A
   disabled component leaves the game's list, so the clips win whenever nobody is tracking. Streams
   265 and 266 need checking in game first.
